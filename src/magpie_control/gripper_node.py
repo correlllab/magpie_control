@@ -5,10 +5,8 @@ Gripper ROS2 Node - Wraps existing Gripper class for ROS control
 import rclpy
 from rclpy.node import Node
 from rclpy.parameter import Parameter
-from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.action import ActionServer
 from std_srvs.srv import Trigger
-from std_msgs.msg import Float64MultiArray, MultiArrayDimension
 try:
     from magpie_msgs.srv import SetGripperPosition, SetGripperForce
     from magpie_msgs.msg import GripperState, DeliGraspParams
@@ -52,8 +50,9 @@ class GripperNode(Node):
         self.declare_parameter('finger2theta_max', 304.0)
         self.declare_parameter('finger2theta_90', 245.0)
         # Take the six angles above from the calibration table on the gripper's OpenRB-150
-        # (firmware/openrb_gripper_bridge) at ID board_calibration_id. Without a stored table,
-        # as with the stock bridge firmware, the node keeps the parameters and logs a warning.
+        # (firmware/openrb_gripper_bridge) at ID board_calibration_id, once at startup, and set
+        # the parameters to them; `ros2 param get` then reads them. Without a stored table, as
+        # with the stock bridge firmware, the node keeps the parameters and logs a warning.
         self.declare_parameter('calibration_from_board', False)
         self.declare_parameter('board_calibration_id', BOARD_ID)
 
@@ -114,14 +113,6 @@ class GripperNode(Node):
             'gripper/deligrasp',
             self.deligrasp_execute_callback
         )
-
-        # The six finger angles in use (degrees, in the order of ANGLE_NAMES), published once.
-        # The publisher keeps the message (transient-local durability), so a subscriber that
-        # requests this durability, or `ros2 topic echo`, receives it after a late start.
-        self.pub_calibration = self.create_publisher(
-            Float64MultiArray, 'gripper/calibration',
-            QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
-        self.publish_calibration()
 
         # Create publisher for gripper state
         self.pub_state = self.create_publisher(GripperState, 'gripper/state', 10)
@@ -296,15 +287,6 @@ class GripperNode(Node):
                              for name in ANGLE_NAMES])
         self.get_logger().info(f"Finger angles from the board, label '{stored.label}': "
                                + ', '.join(f'{n}={stored.angles[n]:.2f}' for n in ANGLE_NAMES))
-
-    def publish_calibration(self):
-        """Publish the six finger angles the gripper uses."""
-        msg = Float64MultiArray()
-        msg.layout.dim = [MultiArrayDimension(label=','.join(ANGLE_NAMES), size=len(ANGLE_NAMES),
-                                              stride=len(ANGLE_NAMES))]
-        msg.data = [float(getattr(self.gripper, name[0].upper() + name[1:]))
-                    for name in ANGLE_NAMES]
-        self.pub_calibration.publish(msg)
 
     async def deligrasp_execute_callback(self, goal_handle):
         """Action callback for DeliGrasp execution"""

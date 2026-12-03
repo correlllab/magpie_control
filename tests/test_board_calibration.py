@@ -3,7 +3,9 @@
 gripper_table.h is built for this machine with firmware/test/gripper_table_capi.cpp (g++ needed).
 The first tests feed it instruction packets byte by byte and compare its status packets. The
 others connect the Dynamixel SDK's Protocol 1.0 packet handler to it through a simulated port and
-run magpie_control.board_calibration and the dxl_setup calibration command.
+run magpie_control.board_calibration and the dxl_setup calibration command. The simulated port
+sends packets to the table at bc.TABLE_BAUD and to an empty servo bus at any other rate, as the
+bridge sketch does.
 """
 import ctypes
 import shutil
@@ -68,19 +70,40 @@ class Board:
 
 
 class SimulatedPort:
-    """Stands in for the SDK's PortHandler: written packets reach the table, as on the board."""
+    """Stands in for the SDK's PortHandler, opened at the servo bus's rate."""
 
     def __init__(self, board, answering=True):
         self.board = board
         self.answering = answering   # False: a board with the stock bridge firmware
+        self.baudrate = 1_000_000
+        self.is_open = True
         self.is_using = False
+        self.bus = []                # (rate, packet) for each packet sent to the servo bus
+
+    def getBaudRate(self):
+        return self.baudrate
+
+    def setBaudRate(self, baudrate):
+        self.baudrate = baudrate
+        self.is_open = True
+        return True
+
+    def openPort(self):
+        self.is_open = True
+        return True
+
+    def closePort(self):
+        self.is_open = False
 
     def clearPort(self):
         pass
 
     def writePort(self, packet):
-        if self.answering:
+        assert self.is_open
+        if self.answering and self.baudrate == bc.TABLE_BAUD:
             self.board.feed(packet)
+        else:
+            self.bus.append((self.baudrate, bytes(packet)))
         return len(packet)
 
     def readPort(self, length):
@@ -115,6 +138,7 @@ def lib(tmp_path_factory):
     lib.gt_read_flash.argtypes = [buffer]
     lib.gt_read_table.argtypes = [buffer]
     lib.gt_set_save_succeeds.argtypes = [ctypes.c_int]
+    lib.gt_restarts.restype = ctypes.c_int
     return lib
 
 
@@ -134,7 +158,7 @@ def bus(board):
 def test_ping_and_fixed_fields(board):
     assert board.ask(instruction(bc.BOARD_ID, PING)) == status(0)
     assert board.ask(instruction(bc.BOARD_ID, READ, [0, 8])) == status(
-        0, [0x47, 0x4D, 1, bc.BOARD_ID, 0, 0, 0, 0])
+        0, [0x47, 0x4D, 2, bc.BOARD_ID, 0, 0, 0, 0])
 
 
 def test_other_ids_and_broadcasts_get_no_reply(board):
@@ -147,7 +171,7 @@ def test_write_changes_ram_until_saved(board):
     angles = bytes([0xD4, 0x21, 0xF8, 0x39, 0xBE, 0x41, 0x8C, 0x32, 0xB8, 0x38, 0x94, 0x52])
     assert board.ask(instruction(bc.BOARD_ID, WRITE, [bc.ADDR_ANGLES, *angles])) == status(0)
     assert board.ask(instruction(bc.BOARD_ID, READ, [bc.ADDR_ANGLES, 12])) == status(0, angles)
-    assert board.table()[bc.ADDR_VALID] == 0 and board.flash() == bytes(bc.TABLE_SIZE)
+    assert board.table()[bc.ADDR_VALID] == 0 and board.flash() == b'\xFF' * bc.TABLE_SIZE
 
     assert board.ask(instruction(bc.BOARD_ID, WRITE, [bc.ADDR_SAVE, bc.SAVE_KEY])) == status(0)
     flash = board.flash()
@@ -205,11 +229,22 @@ def test_stock_firmware_reads_none(board):
     port, packet_handler = SimulatedPort(board, answering=False), PacketHandler(1.0)
     assert not bc.board_answers(port, packet_handler)
     assert bc.read_calibration(port, packet_handler) is None
+    assert port.getBaudRate() == 1_000_000
+    assert {rate for rate, _ in port.bus} == {bc.TABLE_BAUD}
+
+
+def test_table_answers_only_at_its_rate(bus):
+    port, packet_handler = bus
+    assert packet_handler.ping(port, bc.BOARD_ID)[1] != 0   # at 1 Mbps the packet goes to the bus
+    assert port.bus == [(1_000_000, instruction(bc.BOARD_ID, PING))]
+    assert bc.board_answers(port, packet_handler)
+    assert port.getBaudRate() == 1_000_000 and len(port.bus) == 1
 
 
 def test_new_board_answers_without_calibration(bus):
     port, packet_handler = bus
-    model, result, error = packet_handler.ping(port, bc.BOARD_ID)
+    with bc.table_rate(port):
+        model, result, error = packet_handler.ping(port, bc.BOARD_ID)
     assert (model, error) == (bc.MODEL_NUMBER, 0)
     assert bc.read_calibration(port, packet_handler) is None
 
@@ -222,6 +257,17 @@ def test_write_survives_restart(board, bus):
     assert bc.read_calibration(port, packet_handler) == written
     board.lib.gt_upload()
     assert bc.read_calibration(port, packet_handler) is None
+
+
+def test_restart_keeps_the_table(board, bus):
+    port, packet_handler = bus
+    written = bc.write_calibration(port, packet_handler,
+                                   bc.BoardCalibration(angles=LEFT, label='h12 left'))
+    bc.restart_board(port, packet_handler)
+    assert board.lib.gt_restarts() == 1 and not port.is_open
+    port.openPort()
+    assert bc.read_calibration(port, packet_handler) == written
+    assert port.bus == []
 
 
 def test_angles_are_stored_to_hundredths(bus):
@@ -242,9 +288,10 @@ def test_failed_save_raises(board, bus):
 def test_servo_traffic_between_calibration_reads(bus):
     port, packet_handler = bus
     bc.write_calibration(port, packet_handler, bc.BoardCalibration(angles=LEFT))
-    # A SYNC_WRITE of goal positions 1023 and 255: 0xFF bytes inside the packet body.
+    # A SYNC_WRITE of goal positions 1023 and 255 goes to the servo bus at 1 Mbps.
     packet_handler.syncWriteTxOnly(port, 30, 2, [1, 0xFF, 0x03, 2, 0xFF, 0x00], 6)
     assert packet_handler.read2ByteTxRx(port, 1, 36)[1] != 0   # no servo on the simulated bus
+    assert [rate for rate, _ in port.bus] == [1_000_000, 1_000_000]
     assert bc.read_calibration(port, packet_handler).angles == LEFT
 
 

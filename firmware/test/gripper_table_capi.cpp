@@ -15,6 +15,7 @@ uint8_t to_host[4096];
 int to_host_length = 0;
 uint8_t flash[gripper_table::kTableSize] = {};
 bool save_succeeds = true;
+int restarts = 0;
 
 void send(const uint8_t *data, uint16_t length) {
   if (to_host_length + length > static_cast<int>(sizeof(to_host))) return;
@@ -28,6 +29,12 @@ bool save(const uint8_t *table, uint16_t length) {
   return true;
 }
 
+// The board restarts after its status packet has gone, so the packet stays in the queue.
+void restart() {
+  restarts++;
+  device.begin(flash, gripper_table::Io{send, save, restart});
+}
+
 }  // namespace
 
 extern "C" {
@@ -35,19 +42,21 @@ extern "C" {
 // Start the board from its flash row, as setup() does after a reset.
 void gt_restart() {
   to_host_length = 0;
-  device.begin(flash, gripper_table::Io{send, save});
+  device.begin(flash, gripper_table::Io{send, save, restart});
 }
 
-// Upload the sketch: the row becomes the zeros of the image; then start.
+// Upload the sketch: the upload erases the row (all 0xFF); then start.
 void gt_upload() {
-  memset(flash, 0, sizeof(flash));
+  memset(flash, 0xFF, sizeof(flash));
   save_succeeds = true;
+  restarts = 0;
   gt_restart();
 }
 
 void gt_write_flash(const uint8_t *row) { memcpy(flash, row, sizeof(flash)); }
 void gt_read_flash(uint8_t *row) { memcpy(row, flash, sizeof(flash)); }
 void gt_set_save_succeeds(int succeeds) { save_succeeds = succeeds != 0; }
+int gt_restarts() { return restarts; }
 
 // Bytes from the host, as the bridge sketch passes them to Device::feed.
 void gt_feed(const uint8_t *data, int length) {

@@ -136,8 +136,8 @@ ros2 run magpie_control gripper_node
 - `use_eflesh` (bool, default: `false`): enable eflesh sensor initialization.
 - `default_speed` (int, default: `100`): initial Dynamixel moving speed setting.
 - `default_torque` (int, default: `200`): initial Dynamixel torque limit.
-- `calibration_from_board` (bool, default: `false`): take the six finger angles from the table stored on the OpenRB-150 (see "Gripper calibration stored on the OpenRB-150").
-- `board_calibration_id` (int, default: `200`): ID of that table on the servo bus.
+- `calibration_from_board` (bool, default: `false`): at startup, take the six finger angles from the table stored on the OpenRB-150 and set the `finger*theta_*` parameters to them (see "Gripper calibration stored on the OpenRB-150").
+- `board_calibration_id` (int, default: `200`): Dynamixel ID of that table at 38,400 baud.
 
 Example startup with parameters:
 
@@ -162,10 +162,6 @@ ros2 run magpie_control gripper_node --ros-args \
 	- `temperature` (C)
 	- `is_moving` (bool)
 	- `contact_detected` (bool)
-
-- Topic: `/gripper/calibration`
-- Type: `std_msgs/msg/Float64MultiArray`, published once at startup with transient-local durability
-- Data: the six finger angles in use (degrees), in the order `finger1theta_min`, `finger1theta_90`, `finger1theta_max`, `finger2theta_min`, `finger2theta_90`, `finger2theta_max`
 
 #### Services
 
@@ -258,11 +254,11 @@ python -m magpie_control.dxl_setup scan --ports /dev/ttyACM0 --bauds 1000000 --i
 ## Gripper calibration stored on the OpenRB-150
 
 The six finger angles of a gripper (`finger1theta_min`, `finger1theta_90`, `finger1theta_max`, `finger2theta_min`, `finger2theta_90`, `finger2theta_max`, in degrees) can be stored on its OpenRB-150, so that they stay with the gripper when it moves to another computer or robot.
-The sketch in `firmware/openrb_gripper_bridge` passes the bytes between USB and the servo bus as the stock `usb_to_dynamixel` example does.
-It also answers Dynamixel Protocol 1.0 PING, READ and WRITE at ID 200 from a 64-byte table kept in one row of the board's flash.
-No servo on the bus may use ID 200.
+The sketch in `firmware/openrb_gripper_bridge` passes the bytes between USB and the servo bus with the code of the stock `usb_to_dynamixel` example.
+While the host keeps the USB serial port at 38,400 baud, a rate the servo bus does not use, the sketch answers Dynamixel Protocol 1.0 PING, READ and WRITE at ID 200 from a 64-byte table kept in the last row of the board's flash, and the servo bus receives nothing.
+`magpie_control.board_calibration` switches the port to 38,400 baud for each read or write of the table and back to the servo bus's rate.
 
-1. Upload the sketch with the Arduino IDE: board OpenRB-150 (board package OpenRB-150 0.2.1), library Dynamixel2Arduino 0.8.1. Uploading clears the stored table.
+1. Upload the sketch with the Arduino IDE: board OpenRB-150 (board package OpenRB-150 0.2.1), library Dynamixel2Arduino 0.8.1. Uploading erases the stored table; a restart or a power cycle keeps it.
 
 2. With the gripper node stopped, write the angles; two decimals are kept. The example values are those of the left gripper of the H1-2:
 
@@ -274,7 +270,12 @@ python -m magpie_control.dxl_setup calibration --port /dev/ttyACM0 --label "h12 
 
 Without `--set` the command prints the stored table. A `--set` with fewer names changes only those angles, and `--erase` clears the table.
 
-3. Start the node with `-p calibration_from_board:=true`. At startup it reads the table, uses the stored angles in place of the `finger*theta_*` parameters and sets those parameters to them. When the board stores no table, or runs the stock sketch, the node keeps the parameters and logs a warning. The angles in use are published on `/gripper/calibration`.
+3. Start the node with `-p calibration_from_board:=true`. At startup it reads the table, uses the stored angles in place of the `finger*theta_*` parameters and sets those parameters to them. When the board stores no table, or runs the stock sketch, the node keeps the parameters and logs a warning. The angles in use are read on request:
 
-`python -m magpie_control.dxl_setup scan --id-min 200 --id-max 200` lists the table as model 19783.
+```bash
+ros2 param get /gripper_node finger1theta_min
+```
+
+`python -m magpie_control.dxl_setup scan --ports /dev/ttyACM0 --bauds 38400 --id-min 200 --id-max 200` lists the table as model 19783.
+`board_calibration.restart_board` restarts the board without erasing anything, which shows that the table survives a restart.
 The tests in `tests/test_board_calibration.py` build the table's code for the host with g++ and drive it through the Dynamixel SDK: `python -m pytest tests/test_board_calibration.py`.

@@ -1,9 +1,10 @@
-// The gripper's calibration table on the OpenRB-150: a Dynamixel Protocol 1.0 device at one reserved ID.
+// The gripper's calibration table on the OpenRB-150: a Dynamixel Protocol 1.0 device at one ID.
 //
-// The bridge sketch passes every byte from USB to the servo bus, as the stock usb_to_dynamixel sketch does, and also
-// feeds it to Device::feed. A complete instruction packet for kBoardId is answered on USB from a 64-byte table:
-// PING, READ and WRITE, as an AX-12 answers them. No servo may use kBoardId. Packets for other IDs and broadcast
-// packets (ID 254) are only parsed, so the parser keeps its place in the stream.
+// The bridge sketch passes bytes between USB and the servo bus as the stock usb_to_dynamixel sketch does. While the
+// host has set the USB serial port to the table's rate (38,400 baud in the sketch), the bytes from USB go to
+// Device::feed in place of the servo bus, and a complete instruction packet for kBoardId is answered on USB from a
+// 64-byte table: PING, READ and WRITE, as an AX-12 answers them. Packets for other IDs and broadcast packets
+// (ID 254) get no reply.
 //
 // Table (little-endian, like the AX-12 control table):
 //   0  model number (2 bytes, kModelNumber)         read only
@@ -15,10 +16,11 @@
 //      finger1theta_min, finger1theta_90, finger1theta_max, finger2theta_min, finger2theta_90, finger2theta_max
 //   20 servo IDs of finger 1 and finger 2           read and write
 //   22 label, 16 bytes of ASCII, zero-padded        read and write
-//   62 write kSaveKey to save the table to flash, kEraseKey to clear it
+//   62 write kSaveKey to save the table to flash, kEraseKey to clear it, kRestartKey to restart the board
 //
 // Writes change the table in RAM. Writing kSaveKey to address 62 sets the format and the valid flag, then calls
-// Io::save; the status packet is sent after the save and has kErrInstruction set if the save failed.
+// Io::save; the status packet is sent after the save and has kErrInstruction set if the save failed. Writing
+// kRestartKey sends the status packet and then calls Io::restart, after which the board reads the table from flash.
 #pragma once
 
 #include <stdint.h>
@@ -28,7 +30,7 @@ namespace gripper_table {
 
 constexpr uint8_t kBoardId = 200;
 constexpr uint16_t kModelNumber = 0x4D47;  // "GM", MAGPIE gripper calibration table
-constexpr uint8_t kFirmwareVersion = 1;
+constexpr uint8_t kFirmwareVersion = 2;
 constexpr uint8_t kFormatVersion = 1;
 constexpr uint8_t kTableSize = 64;
 
@@ -44,6 +46,7 @@ constexpr uint8_t kWritableEnd = 38;  // addresses kAddrAngles to kWritableEnd -
 constexpr uint8_t kAddrSave = 62;
 constexpr uint8_t kSaveKey = 0x5A;
 constexpr uint8_t kEraseKey = 0xE5;
+constexpr uint8_t kRestartKey = 0xA5;
 
 constexpr uint8_t kBroadcastId = 254;
 constexpr uint8_t kInstPing = 0x01;
@@ -56,6 +59,7 @@ constexpr uint8_t kErrInstruction = 0x40;
 struct Io {
   void (*send)(const uint8_t *data, uint16_t length);  // a status packet to the host
   bool (*save)(const uint8_t *table, uint16_t length);  // store the table; true when it reads back equal
+  void (*restart)();                                    // restart the board, after the status packet has gone
 };
 
 class Device {
@@ -75,7 +79,7 @@ class Device {
     state_ = kWaitHeader1;
   }
 
-  // One byte of the stream from the host to the servo bus.
+  // One byte from the host.
   void feed(uint8_t byte) {
     switch (state_) {
       case kWaitHeader1:
@@ -122,7 +126,7 @@ class Device {
   }
 
   void complete() {
-    if (id_ != kBoardId) return;  // another servo's packet, or a broadcast: no reply from this table
+    if (id_ != kBoardId) return;  // another ID, or a broadcast: no reply from this table
     uint8_t sum = id_ + length_;
     for (uint8_t i = 0; i + 1 < length_; i++) sum += body_[i];
     if (static_cast<uint8_t>(~sum) != body_[length_ - 1]) {
@@ -157,6 +161,11 @@ class Device {
     const uint8_t address = params[0];
     const uint8_t n = count - 1;
     if (address == kAddrSave && n == 1) {
+      if (params[1] == kRestartKey) {
+        reply(0, nullptr, 0);
+        if (io_.restart != nullptr) io_.restart();
+        return;
+      }
       if (params[1] == kSaveKey) {
         table_[kAddrFormat] = kFormatVersion;
         table_[kAddrValid] = 1;
@@ -201,7 +210,7 @@ class Device {
   uint8_t id_ = 0;
   uint8_t length_ = 0;
   uint16_t received_ = 0;
-  Io io_ = {nullptr, nullptr};
+  Io io_ = {nullptr, nullptr, nullptr};
 };
 
 }  // namespace gripper_table
