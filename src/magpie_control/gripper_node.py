@@ -206,12 +206,12 @@ class GripperNode(Node):
     def set_force_callback(self, request, response):
         """Service callback to set gripper force limit"""
         try:
-            # Map force in Newtons to torque (simplified mapping)
-            # TODO: Use proper force-to-torque conversion based on gripper geometry
-            torque = int(min(max(request.max_force * 10, 0), 1023))
+            # Gripper.set_force: each finger's torque limit is the load that N_to_load gives for
+            # half of max_force (0.15 to 16.1 N per finger). reset_overload restores this limit.
+            self.gripper.set_force(float(request.max_force))
+            torque = self.gripper.torque
 
             self.get_logger().info(f'Setting gripper force limit to {request.max_force:.2f} N (torque={torque})')
-            self.gripper.set_torque(torque)
 
             response.success = True
             response.message = f'Force limit set to {request.max_force:.2f} N'

@@ -182,17 +182,38 @@ state = gripper.read_state()     # both servos, two bus transactions: aperture (
 gripper.command_aperture(55.0)   # one SYNC_WRITE packet; returns without waiting for the motion
 ```
 
+#### Holding a grasp at a set force
+
+`tests/grasp_hold.py` opens the gripper to an aperture, then closes each finger until its load reaches the load that
+`Gripper.N_to_load` gives for the target force (N per finger, the force that `/gripper/state` reports), and holds it
+there at 100 Hz with `read_state()` and `command_positions()`. The torque limit, by default 1.5 times the target load
+plus 50, caps the force if the loop overshoots. Ctrl-C, or the end of `--duration`, opens the fingers to the starting
+aperture again. With
+`--viewer` a second window plots the force of each finger, the aperture and the loop rate. Stop the gripper node
+first; the script opens the serial port itself.
+
+```bash
+python3 tests/grasp_hold.py --port /dev/ttyACM0 \
+	--finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --aperture 60 --force 4 --viewer
+```
+
 #### Services
 
-- `/gripper/open` (`std_srvs/srv/Trigger`)
-- `/gripper/close` (`std_srvs/srv/Trigger`)
+- `/gripper/open` (`std_srvs/srv/Trigger`): both goals in one SYNC_WRITE packet; returns without waiting for the motion
+- `/gripper/close` (`std_srvs/srv/Trigger`): as `open`
 - `/gripper/calibrate` (`std_srvs/srv/Trigger`)
-- `/gripper/reset_parameters` (`std_srvs/srv/Trigger`)
+- `/gripper/reset_parameters` (`std_srvs/srv/Trigger`): default torque limit (200), speed and compliance, then open
+- `/gripper/reset_overload` (`std_srvs/srv/Trigger`): as `reset_parameters`, but the torque limit goes back to the last one
+  set with `set_force` and the fingers stay where they are
 - `/gripper/set_force` (`magpie_msgs/srv/SetGripperForce`):
-	- request: `max_force` (N)
+	- request: `max_force` (N). Each finger's torque limit is the load that `Gripper.N_to_load` gives for half of
+	  `max_force` (0.15 to 16.1 N per finger): 8 N gives 215 and 15 N gives 341. Before this change the limit was
+	  10 times `max_force` (15 N gave 150).
 - `/gripper/set_position` (`magpie_msgs/srv/SetGripperPosition`):
 	- request: `position` (mm), `speed` in [0.0, 1.0]
 	- response: `actual_position` (mm), `success`, `message`
+	- Both goals go out in one SYNC_WRITE packet. The call returns when the fingers reach the goal or have stopped
+	  against an object for 0.1 s, at the latest after the fixed wait of earlier versions (11 ms per servo unit of travel).
 
 #### Action
 

@@ -5,6 +5,7 @@ that keeps a 50-byte control table per servo and logs every transaction, so the
 tests count bus packets and check their bytes.
 """
 import sys
+import time
 import types
 
 import pytest
@@ -46,6 +47,29 @@ class FakePacketHandler:
         self.timeout_ids = set()
         self.short_ids = set()
         self.alarm = {}
+        # A crude servo: with motion_step > 0, each state read first moves the servo up to
+        # motion_step units toward its goal. A finger stops at stops[id], an object, and then
+        # reads a load of stiffness units per servo unit that its goal lies past the object,
+        # with bit 10 set for finger 1 as the squeeze bench recorded.
+        self.motion_step = 0
+        self.stops = {}
+        self.stiffness = 0.0
+        self.close_sign = {1: 1, 2: -1}
+
+    def move(self, dxl_id):
+        table = self.tables[dxl_id]
+        goal = table[30] | table[31] << 8
+        position = table[36] | table[37] << 8
+        position += max(-self.motion_step, min(self.motion_step, goal - position))
+        load = 0
+        stop = self.stops.get(dxl_id)
+        if stop is not None:
+            sign = self.close_sign[dxl_id]
+            if sign * (position - stop) >= 0:
+                position = stop
+                load = min(1023, max(0, int(self.stiffness * sign * (goal - stop))))
+        self.set_word(dxl_id, 36, position)
+        self.set_word(dxl_id, 40, load | (1024 if load and self.close_sign[dxl_id] > 0 else 0))
 
     def set_word(self, dxl_id, address, value):
         self.tables[dxl_id][address] = value & 0xFF
@@ -53,6 +77,8 @@ class FakePacketHandler:
 
     def readTxRx(self, port, dxl_id, address, length):
         self.log.append(('read', dxl_id, address, length))
+        if self.motion_step and address == 36:
+            self.move(dxl_id)
         if dxl_id in self.timeout_ids:
             return [], COMM_RX_TIMEOUT, 0
         data = list(self.tables[dxl_id][address:address + length])
@@ -186,12 +212,64 @@ def test_command_aperture_is_one_sync_write_without_reads(gripper, bus):
     assert set(goals) == {1, 2}
 
 
-def test_command_aperture_sends_the_goals_set_goal_aperture_writes(gripper, bus):
+def earlier_goals(gripper, aperture):
+    """The goals that set_goal_aperture(aperture, 'both') wrote one servo at a time before."""
+    theta = gripper.aperture_to_theta(aperture / 2.0)
+    return {1: gripper.theta_to_position(theta, finger='left'),
+            2: gripper.theta_to_position(theta, finger='right')}
+
+
+def test_set_goal_aperture_sends_the_earlier_goals_in_one_sync_write(gripper, bus):
     for aperture in (20.0, 45.5, 60.0, 90.0):
         bus.log.clear()
-        gripper.set_goal_aperture(aperture, record_load=False, disable_wait=True)
-        legacy = {entry[1]: entry[3] for entry in bus.log if entry[0] == 'write' and entry[2] == 30}
-        assert gripper.command_aperture(aperture) == legacy
+        assert gripper.set_goal_aperture(aperture, record_load=False, disable_wait=True) is None
+        assert [entry[0] for entry in bus.log] == ['sync_write']
+        assert gripper.command_aperture(aperture) == earlier_goals(gripper, aperture)
+
+
+def test_set_goal_aperture_returns_when_the_fingers_arrive(gripper, bus):
+    bus.motion_step = 8
+    put_state(bus, 1, 300)
+    put_state(bus, 2, 700)
+    goals = earlier_goals(gripper, 60.0)
+    state = gripper.set_goal_aperture(60.0, record_load=False)
+    assert (state['position_left'], state['position_right']) == (goals[1], goals[2])
+    travel = max(abs(goals[1] - 300), abs(goals[2] - 700))
+    assert sum(entry[0] == 'read' for entry in bus.log) <= 2 * (travel // 8 + 2)
+
+
+def test_set_goal_aperture_returns_when_an_object_stops_the_fingers(gripper, bus):
+    bus.motion_step = 8
+    bus.stops = {1: 400, 2: 600}
+    put_state(bus, 1, 300)
+    put_state(bus, 2, 700)
+    start = time.perf_counter()
+    state = gripper.set_goal_aperture(20.0, record_load=False)
+    elapsed = time.perf_counter() - start
+    assert (state['position_left'], state['position_right']) == (400, 600)
+    assert 0.1 <= elapsed < 0.5   # still for 0.1 s; the fixed wait allowed 2.6 s for this travel
+
+
+def test_open_and_close_send_one_sync_write_each(gripper, bus):
+    gripper.open_gripper()
+    gripper.close_gripper()
+    assert [entry[0] for entry in bus.log] == ['sync_write', 'sync_write']
+    opened, closed = int((86.6 + 4) * 1023 / 300), int((211.4 - 4) * 1023 / 300)
+    assert bus.log[0][3] == [1, opened & 0xFF, opened >> 8, 2, closed & 0xFF, closed >> 8]
+
+
+def test_reset_overload_restores_the_force_limit_set_last(gripper, bus):
+    def limits():
+        return [bus.tables[i][34] | bus.tables[i][35] << 8 for i in (1, 2)]
+
+    gripper.set_force(15.0)   # 7.5 N per finger
+    assert limits() == [int(gripper.N_to_load(7.5))] * 2 == [341, 341]
+    for i in (1, 2):
+        bus.set_word(i, 34, 0)   # what an overload shutdown leaves
+    gripper.reset_overload()
+    assert limits() == [341, 341]
+    gripper.reset_parameters()
+    assert limits() == [200, 200] and gripper.torque == 200
 
 
 def test_command_positions_clamps_each_finger_to_its_calibrated_range(gripper, bus):
