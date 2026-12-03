@@ -118,7 +118,7 @@ button.theme, .theme-toggle, [data-theme-toggle] { display:none !important; }</s
 <body>
 <div class="wrap">
 <h1>Bus timing and control bandwidth of the MAGPIE gripper's AX-12 servos</h1>
-<p class="byline"><i>2026-12-03. MAGPIE gripper on wxie-pc, branch <code>ax12-bandwidth</code> of <a href="https://github.com/correlllab/magpie_control">correlllab/magpie_control</a> against origin/main f215020.</i></p>
+<p class="byline"><i>2026-12-03. MAGPIE gripper on wxie-pc, branch <code>ax12-bandwidth</code> of <a href="https://github.com/correlllab/magpie_control">correlllab/magpie_control</a> against origin/main f215020, <a href="https://github.com/correlllab/magpie_control/pull/4">pull request 4</a>.</i></p>
 <p class="lede">A 100 Hz loop that read both servos of the MAGPIE gripper and wrote both goals ran for 10 minutes without a missed period or a failed transaction. The new <code>read_state</code> reads both AX-12 servos in 3.5 ms, or 1.5 ms at return delay 0, and one SYNC_WRITE sends both goals in 0.35 ms. Through ROS a 5 mm <code>set_position</code> call took 149 ms, about 7 calls a second, because the service sleeps 11 ms per servo tick of travel. Once moving, a finger's crank turned 0.63° per 10 ms at the node's default limits and 3.0° at torque limit 1023. A 5 mm aperture sine was followed with a gain above 0.71 up to 4.4 Hz at the default limits and up to 7.5 Hz at torque limit 1023. The node's services and topics are unchanged, its state stays at 10 Hz by default, and a new topic streams aperture goals.</p>
 
 <h2>Terms and metrics</h2>

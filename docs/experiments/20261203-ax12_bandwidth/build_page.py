@@ -774,7 +774,8 @@ def build():
     v = {
         'TITLE': esc(TITLE),
         'BYLINE': f"{DATE}. MAGPIE gripper on wxie-pc, branch {code('ax12-bandwidth')} of "
-                  f"<a href=\"{REPO}\">correlllab/magpie_control</a> against origin/main f215020.",
+                  f"<a href=\"{REPO}\">correlllab/magpie_control</a> against origin/main f215020, "
+                  f"<a href=\"{REPO}/pull/4\">pull request 4</a>.",
         'LEDE': lede(c, loops, tab, rm, a_x, b_x),
         'TERMS': terms(),
         'CHANGES': changes(),
