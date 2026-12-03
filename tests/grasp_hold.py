@@ -108,7 +108,7 @@ def parse_args(argv=None):
     return args
 
 
-def viewer(samples, target_force, window_s):
+def viewer(samples, target_force, rate_hz, window_s):
     """Plot the samples (t, force_left, force_right, aperture, aperture_goal, rate_hz) live."""
     signal.signal(signal.SIGINT, signal.SIG_IGN)   # Ctrl-C stops the control loop, which ends this
     import collections
@@ -119,11 +119,12 @@ def viewer(samples, target_force, window_s):
     data = collections.deque()
     fig, (ax_force, ax_aperture, ax_rate) = plt.subplots(3, 1, sharex=True, figsize=(9, 8))
     fig.canvas.manager.set_window_title('grasp_hold')
+    title = fig.suptitle(f'target {target_force:.2f} N per finger, {rate_hz:.0f} Hz')
     ax_force.axhline(target_force, color='black', linestyle='--', linewidth=1, label='target')
     (force_left,) = ax_force.plot([], [], color='#2a6fb0', linewidth=1.5, label='left finger')
     (force_right,) = ax_force.plot([], [], color='#c8553d', linewidth=1.5, label='right finger')
     ax_force.set_ylabel('force (N)')
-    ax_force.legend(loc='upper left', frameon=False)
+    ax_force.legend(loc='lower right', frameon=False)
     (aperture,) = ax_aperture.plot([], [], color='black', linewidth=1.5, label='measured')
     (aperture_goal,) = ax_aperture.plot([], [], color='#7a7a7a', linewidth=1, linestyle='--',
                                         label='goal')
@@ -153,14 +154,13 @@ def viewer(samples, target_force, window_s):
             for line, values in zip((force_left, force_right, aperture, aperture_goal, rate),
                                     columns[1:]):
                 line.set_data(columns[0], values)
-            for ax in (ax_force, ax_aperture, ax_rate):
-                ax.relim()
-                ax.autoscale_view(scalex=False)
-            ax_force.set_ylim(bottom=0)
-            ax_rate.set_ylim(bottom=0)
+            ax_aperture.relim()
+            ax_aperture.autoscale_view(scalex=False)
+            ax_force.set_ylim(0, 1.15 * max(1.2 * target_force, max(columns[1]), max(columns[2])))
+            ax_rate.set_ylim(0, 1.15 * max(1.2 * rate_hz, max(columns[5])))
             ax_force.set_xlim(max(0.0, columns[0][-1] - window_s), max(window_s, columns[0][-1]))
         if ended[0]:
-            ax_force.set_title('the control loop has ended; close this window')
+            title.set_text('the control loop has ended; close this window')
         return force_left, force_right, aperture, aperture_goal, rate
 
     animation = FuncAnimation(fig, update, interval=100, cache_frame_data=False)
@@ -176,7 +176,8 @@ def main(argv=None):
     if args.viewer:   # before the port opens, so the plotting process holds no copy of it
         samples = mp.Queue()
         samples.cancel_join_thread()
-        view = mp.Process(target=viewer, args=(samples, args.force, args.window), daemon=True)
+        view = mp.Process(target=viewer, args=(samples, args.force, args.rate, args.window),
+                          daemon=True)
         view.start()
 
     gripper = Gripper(servoport=args.port, **dict(zip(ANGLE_NAMES, args.finger_angles)))
