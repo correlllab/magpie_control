@@ -13,6 +13,16 @@ from typing import Iterable
 
 from dynamixel_sdk import COMM_SUCCESS, PacketHandler, PortHandler
 
+from magpie_control.board_calibration import (
+    ANGLE_NAMES,
+    BOARD_ID,
+    BoardCalibration,
+    board_answers,
+    erase_calibration,
+    read_calibration,
+    write_calibration,
+)
+
 AX12_PROTOCOL_VERSION = 1.0
 AX12_ADDR_ID = 3
 AX12_ADDR_BAUD = 4
@@ -154,6 +164,51 @@ def set_baud(port: str, baudrate: int, motor_id: int, new_baud: int) -> None:
         port_handler.closePort()
 
 
+def parse_angle_pairs(pairs: Iterable[str]) -> dict[str, float]:
+    """Parse NAME=DEGREES pairs, e.g. finger1theta_min=87.98, into a dict of finger angles."""
+    angles = {}
+    for pair in pairs:
+        name, sep, value = pair.partition("=")
+        if not sep or name not in ANGLE_NAMES:
+            raise ValueError(f"expected NAME=DEGREES with NAME one of {', '.join(ANGLE_NAMES)}; "
+                             f"got {pair!r}")
+        angles[name] = float(value)
+    return angles
+
+
+def calibration(
+    port_handler,
+    packet_handler,
+    board_id: int = BOARD_ID,
+    angles: dict[str, float] | None = None,
+    finger_ids: tuple[int, int] | None = None,
+    label: str | None = None,
+    erase: bool = False,
+) -> BoardCalibration | None:
+    """Read, change or erase the calibration table on the OpenRB-150; return what it then stores.
+
+    Values not given keep the stored ones. With no table stored, all six angles must be given.
+    """
+    if erase:
+        erase_calibration(port_handler, packet_handler, board_id)
+        return read_calibration(port_handler, packet_handler, board_id)
+    stored = read_calibration(port_handler, packet_handler, board_id)
+    if not angles and finger_ids is None and label is None:
+        return stored
+    merged = dict(stored.angles) if stored else {}
+    merged.update(angles or {})
+    missing = [n for n in ANGLE_NAMES if n not in merged]
+    if missing:
+        raise ValueError("no calibration stored yet, so all six angles are needed; "
+                         f"missing {', '.join(missing)}")
+    if finger_ids is None:
+        finger_ids = stored.finger_ids if stored else (1, 2)
+    if label is None:
+        label = stored.label if stored else ""
+    new = BoardCalibration(angles=merged, finger_ids=tuple(finger_ids), label=label)
+    return write_calibration(port_handler, packet_handler, new, board_id)
+
+
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Discover/configure AX-12 motors")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -186,6 +241,28 @@ def _parse_args() -> argparse.Namespace:
     set_baud_parser.add_argument("--baud", type=int, default=1_000_000, help="Current baudrate")
     set_baud_parser.add_argument("--id", type=int, required=True, help="Motor ID")
     set_baud_parser.add_argument("--new-baud", type=int, required=True, help="New baudrate")
+
+    cal_parser = sub.add_parser(
+        "calibration",
+        help="Read or write the finger angles stored on the OpenRB-150 "
+             "(firmware/openrb_gripper_bridge)",
+    )
+    cal_parser.add_argument("--port", required=True, help="Serial port, e.g., /dev/ttyACM0")
+    cal_parser.add_argument("--baud", type=int, default=1_000_000,
+                            help="Baudrate of the servo bus")
+    cal_parser.add_argument("--id", type=int, default=BOARD_ID,
+                            help=f"ID of the table (default: {BOARD_ID})")
+    cal_action = cal_parser.add_mutually_exclusive_group()
+    cal_action.add_argument(
+        "--set",
+        nargs="+",
+        metavar="NAME=DEGREES",
+        help="Angles to store, e.g. finger1theta_min=87.98; names as the gripper_node parameters",
+    )
+    cal_parser.add_argument("--finger-ids", type=int, nargs=2, metavar=("FINGER1", "FINGER2"),
+                            help="Servo IDs of finger 1 and finger 2 (default: 1 2)")
+    cal_parser.add_argument("--label", help="Name of the gripper, at most 16 ASCII characters")
+    cal_action.add_argument("--erase", action="store_true", help="Clear the stored table")
 
     return parser.parse_args()
 
@@ -243,6 +320,30 @@ def main() -> int:
             print("Baud write sent, but verification ping at new baud failed.")
             return 3
         print(f"Verified ID={args.id} on {args.port} @ {args.new_baud}")
+        return 0
+
+    if args.cmd == "calibration":
+        angles = parse_angle_pairs(args.set) if args.set else None
+        handlers = _open_port(args.port, args.baud)
+        if handlers == (None, None):
+            raise RuntimeError(f"Could not open {args.port} at {args.baud} bps")
+        port_handler, packet_handler = handlers
+        try:
+            if not board_answers(port_handler, packet_handler, args.id):
+                print(f"Nothing answers at ID {args.id}: the board runs the stock bridge "
+                      "firmware, or the port is another one.")
+                return 2
+            stored = calibration(port_handler, packet_handler, args.id, angles=angles,
+                                 finger_ids=args.finger_ids, label=args.label, erase=args.erase)
+        finally:
+            port_handler.closePort()
+        if stored is None:
+            print(f"No calibration stored at ID {args.id} on {args.port}")
+            return 0
+        print(f"Calibration at ID {args.id} on {args.port}: label={stored.label!r} "
+              f"finger_ids={stored.finger_ids[0]} {stored.finger_ids[1]}")
+        for name in ANGLE_NAMES:
+            print(f"  {name} = {stored.angles[name]:.2f}")
         return 0
 
     return 1
