@@ -234,22 +234,30 @@ def changes():
          'prints and sets the return delay of each servo'),
     ]
     tab = table(['Addition', 'File', 'Bus transactions', 'Purpose'], rows,
-                caption='Table 1.1. Additions in the pull request. No existing function of the driver changed.')
+                caption='Table 1.1. Additions in commit 37626d7 of the pull request.')
     return (
         f"<p>The pull request adds functions to the driver, and a topic and a parameter to the node (Table 1.1). "
         f"The node's state callback now builds {code('gripper/state')} from one {code('read_state')} call, two "
         f"transactions, where it made 10 reads before. Its {code('is_moving')} field is now true while either "
-        f"servo's moving flag is set; on origin/main it was always false. The services ({code('open')}, {code('close')}, "
-        f"{code('set_position')}, {code('set_force')}, {code('calibrate')}, {code('reset_parameters')}, "
-        f"{code('reset_overload')}) and the DeliGrasp action are untouched. All callbacks of the node, the new "
+        f"servo's moving flag is set; on origin/main it was always false. All callbacks of the node, the new "
         f"one included, run one at a time on its single-threaded executor.</p>{tab}"
+        f"<p>Later commits (3c788b7, b0ed1da, 8dcef27) change existing behaviour, as the gripper's users asked. "
+        f"{code('set_goal_aperture(record_load=False)')}, which the {code('set_position')} service calls, sends "
+        f"both goals in one SYNC_WRITE. It returns when the fingers reach the goal or have stopped for 0.1 s, at "
+        f"the latest after the sleep of 11 ms per servo tick it took before. {code('open')} and {code('close')} "
+        f"send their two goals in one packet. {code('set_force')} converts newtons with "
+        f"{code('Gripper.set_force')}, so 15 N gives a torque limit of 341, where the factor of 10 gave 150. "
+        f"{code('reset_overload')} restores the limit set last, where it wrote 200. "
+        f"{code('tests/grasp_hold.py')} keeps a grasp at a set force (Section 9, item 1). These changes ran "
+        f"on a simulated bus only.</p>"
         f"<p>GOLEM pins this repository as the submodule {code('core_ws/src/magpie_control')} at f215020, the "
         f"base of this branch. Its {code('golem_bringup/launch/h12/h12_grippers.launch.py')} starts one node per "
         f"arm under {code('/left')} and {code('/right')}, with the port and calibration parameters. Its skills "
         f"({code('golem_skills/base.py')}) call {code('set_position')}, {code('set_force')}, {code('open')}, "
         f"{code('close')} and {code('reset_overload')}, and read {code('position')} from {code('state')}. "
-        f"None of these changed, and with the default {code('state_rate_hz')} GOLEM receives the state at 10 Hz "
-        f"as before (Section 7).</p>")
+        f"Their names, types and parameters did not change; their behaviour changed as the previous paragraph "
+        f"describes. With the default {code('state_rate_hz')} GOLEM receives the state at 10 Hz as before "
+        f"(Section 7).</p>")
 
 
 def bus_section(b):
@@ -583,14 +591,16 @@ def force_section(tab, sq, torque_test):
         f"({code('GRIP_HOLD_RATE_HZ = 5.0')} in {code('golem_skills/base.py')}). It calls "
         f"{code('reset_overload')}, which writes the torque limit 200 ({code('Gripper.default_parameters')}), the "
         f"moving speed 100 and the compliance settings, and then {code('close')}.</p>"
-        f"<p>The force limit that GOLEM requests is replaced by that write. {code('set_force')} maps newtons to "
-        f"the torque limit by a factor of 10, so GOLEM's {code('GRIP_FORCE_N = 15.0')} sets 150. Within 200 ms "
-        f"of the close the hold loop has written 200. During a hold the servos therefore push with up to 20 % "
-        f"of their maximum torque, whatever value {code('set_force')} wrote. {code('close')} commands each finger "
-        f"4° short of its closed stop.</p>"
+        f"<p>On origin/main the force limit that GOLEM requests is replaced by that write. {code('set_force')} "
+        f"maps newtons to the torque limit by a factor of 10, so GOLEM's {code('GRIP_FORCE_N = 15.0')} sets 150. "
+        f"Within 200 ms of the close the hold loop has written 200. During a hold the servos therefore push with "
+        f"up to 20 % of their maximum torque, whatever value {code('set_force')} wrote. {code('close')} commands "
+        f"each finger 4° short of its closed stop. In this branch {code('set_force')} uses "
+        f"{code('Gripper.set_force')} and {code('reset_overload')} restores its limit, so GOLEM's 15 N gives 341 "
+        f"through a hold.</p>"
         f"<p>Without an object between the pads, the {code('squeeze')} command of {code('ax12_bench.py')} closed "
         f"both fingers toward the closed stops of the calibration (goals {sq['closed_goals'][0]} and "
-        f"{sq['closed_goals'][1]}). They ended at {end}, without an overload alarm. A stall on an object is item 1 "
+        f"{sq['closed_goals'][1]}). They ended at {end}, without an overload alarm. A stall on an object is item 2 "
         f"of Section 9. The load register, which a grip check reads, refreshes every 131 ms (Section 4).</p>")
 
 
@@ -688,6 +698,12 @@ def future_section():
         return f'<pre class="cmd">{esc(text)}</pre>'
 
     items = [
+        f"Run {code('tests/grasp_hold.py')} with the 30 mm block between the pads at 2, 4 and 8 N, 30 s each, "
+        f"with {code('--log')}. Its goal moves once per new value of the load register. If the mean force over "
+        f"the second half stays within 10 % of the target in each run with no overload alarm, the goal position "
+        f"sets the grip force. A steady error above 10 % or an alarm falsifies that." + cmd(
+            f'python3 tests/grasp_hold.py --port /dev/ttyACM0 --finger-angles {ang} --aperture 60 --force 4 '
+            f'--duration 30 --log grasp_block_4n.csv --viewer'),
         "To measure the grip force at a stall, centre a rigid 30 mm block between the pads and run the command "
         "below. It records "
         "the load for 5 s after each close, then the torque limit and torque enable registers. The torque limit "

@@ -185,12 +185,12 @@ gripper.command_aperture(55.0)   # one SYNC_WRITE packet; returns without waitin
 #### Holding a grasp at a set force
 
 `tests/grasp_hold.py` opens the gripper to an aperture, then closes each finger until its load reaches the load that
-`Gripper.N_to_load` gives for the target force (N per finger, the force that `/gripper/state` reports), and holds it
-there at 100 Hz with `read_state()` and `command_positions()`. The torque limit, by default 1.5 times the target load
-plus 50, caps the force if the loop overshoots. Ctrl-C, or the end of `--duration`, opens the fingers to the starting
-aperture again. With
-`--viewer` a second window plots the force of each finger, the aperture and the loop rate. Stop the gripper node
-first; the script opens the serial port itself.
+`Gripper.N_to_load` gives for the target force (N per finger, the force that `/gripper/state` reports). A 100 Hz loop of
+`read_state()` and `command_positions()` keeps it there. The AX-12's load register changes only about every 131 ms, so
+after contact the goal moves once per new load value. The torque limit, by default 1.5 times the target load plus 50,
+caps the force if the loop overshoots. Ctrl-C, or the end of `--duration`, opens the fingers to the starting aperture
+again. With `--viewer` a second window plots the force of each finger, the aperture and the loop rate. Stop the
+gripper node first; the script opens the serial port itself.
 
 ```bash
 python3 tests/grasp_hold.py --port /dev/ttyACM0 \
