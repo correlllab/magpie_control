@@ -136,6 +136,8 @@ ros2 run magpie_control gripper_node
 - `use_eflesh` (bool, default: `false`): enable eflesh sensor initialization.
 - `default_speed` (int, default: `100`): initial Dynamixel moving speed setting.
 - `default_torque` (int, default: `200`): initial Dynamixel torque limit.
+- `state_rate_hz` (float, default: `10.0`): rate of `/gripper/state`. The node sustains `100.0`; check first that
+  your subscribers keep up (Python subscribers spinning a `MultiThreadedExecutor` fell behind a 100 Hz topic).
 
 Example startup with parameters:
 
@@ -152,14 +154,33 @@ ros2 run magpie_control gripper_node --ros-args \
 
 - Topic: `/gripper/state`
 - Type: `magpie_msgs/msg/GripperState`
-- Rate: 10 Hz
+- Rate: `state_rate_hz` (10 Hz by default, up to 100 Hz). Each message comes from one read of each servo.
 - Fields:
 	- `position` (mm)
 	- `finger_positions` (mm, `[right, left]`)
 	- `force` (N)
 	- `temperature` (C)
-	- `is_moving` (bool)
+	- `is_moving` (bool): true while either servo reports that it is moving
 	- `contact_detected` (bool)
+
+#### Subscribed topic
+
+- Topic: `/gripper/command_aperture`
+- Type: `std_msgs/msg/Float64`, aperture in mm
+- Each value is sent to both servos on arrival in one SYNC_WRITE packet, without waiting for the fingers to arrive,
+  so goals can be streamed at 100 Hz whatever `state_rate_hz` is. Values are clamped to 0-106 mm and to the calibrated
+  finger range. The services below still work as before.
+
+```bash
+ros2 topic pub -r 50 /gripper/command_aperture std_msgs/msg/Float64 "{data: 60.0}"
+```
+
+From Python, without ROS:
+
+```python
+state = gripper.read_state()     # both servos, two bus transactions: aperture (mm), force (N), raw registers
+gripper.command_aperture(55.0)   # one SYNC_WRITE packet; returns without waiting for the motion
+```
 
 #### Services
 
@@ -247,4 +268,12 @@ python -m magpie_control.dxl_setup set-baud --port /dev/ttyACM0 --baud 57600 --i
 
 ```bash
 python -m magpie_control.dxl_setup scan --ports /dev/ttyACM0 --bauds 1000000 --id-max 10
+```
+
+5. Optional: set the return delay to 0. Each servo then answers a read at once instead of after the factory 500 us,
+which cuts a state read of both servos from about 3.5 ms to 1.5 ms. The value is stored in EEPROM;
+`--set-return-delay 250` restores the factory value. Without `--set-return-delay` the command only prints the values.
+
+```bash
+python -m magpie_control.dxl_setup timing --port /dev/ttyACM0 --ids 1 2 --set-return-delay 0
 ```

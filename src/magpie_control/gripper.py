@@ -617,6 +617,93 @@ class Gripper:
                 self.apply_to_fingers('get_ccw_compliance_slope', None, finger=finger, noarg=True)
         ]
 
+    # Streaming interface: two block reads per state, one SYNC_WRITE per command,
+    # no sleeps. The blocking methods above are unchanged.
+    def read_state(self):
+        '''
+        @return dict with both fingers' state from two bus transactions (one per servo)
+        Apertures (mm) and forces (N) use the same conversions as get_aperture()
+        and get_force(); 'force' is the mean of the two fingers, as gripper_node
+        publishes it. Raises Ax12CommError when a servo does not answer; a servo
+        alarm is reported in hw_error_left/right.
+        '''
+        left, right = self.Finger1.read_state(), self.Finger2.read_state()
+        aperture_left = self.theta_to_aperture(self.position_to_theta(left.position, finger='left'))
+        aperture_right = self.theta_to_aperture(self.position_to_theta(right.position, finger='right'))
+        force_left = self.load_to_N(left.load_raw)
+        force_right = self.load_to_N(right.load_raw)
+        return {
+            'aperture': aperture_left + aperture_right,
+            'aperture_left': aperture_left,
+            'aperture_right': aperture_right,
+            'force': (force_left + force_right) / 2.0,
+            'force_left': force_left,
+            'force_right': force_right,
+            'position_left': left.position,
+            'position_right': right.position,
+            'load_raw_left': left.load_raw,
+            'load_raw_right': right.load_raw,
+            'speed_raw_left': left.speed_raw,
+            'speed_raw_right': right.speed_raw,
+            'temperature_left': left.temperature,
+            'temperature_right': right.temperature,
+            'voltage_left': left.voltage,
+            'voltage_right': right.voltage,
+            'moving': left.moving or right.moving,
+            'hw_error_left': left.hw_error,
+            'hw_error_right': right.hw_error,
+            't_start_ns': left.t_start_ns,
+            't_end_ns': right.t_end_ns,
+            'skew_ns': right.t_start_ns - left.t_start_ns,
+        }
+
+    def goal_position_limits(self, finger='left'):
+        '''
+        @return (lowest, highest) goal position in servo units for one finger,
+        from its calibrated angle range Finger*theta_min/max
+        '''
+        if finger == 'left':
+            theta_min, theta_max = self.Finger1theta_min, self.Finger1theta_max
+        else:
+            theta_min, theta_max = self.Finger2theta_min, self.Finger2theta_max
+        lowest = max(0, math.ceil(theta_min * 1023 / 300))
+        highest = min(1023, math.floor(theta_max * 1023 / 300))
+        return lowest, highest
+
+    def command_positions(self, left=None, right=None):
+        '''
+        @param left, right: goal positions in servo units; None leaves that finger's goal unchanged
+        Sends one SYNC_WRITE packet and returns at once: no reads, no waiting.
+        Each goal is clamped to its finger's calibrated range.
+        @return dict {servo id: goal position sent}
+        '''
+        goals = {}
+        for finger, motor, position in (('left', self.Finger1, left), ('right', self.Finger2, right)):
+            if position is None:
+                continue
+            lowest, highest = self.goal_position_limits(finger)
+            goals[motor.id] = min(highest, max(lowest, int(round(position))))
+        Ax12.sync_write_goal_positions(goals)
+        return goals
+
+    def command_aperture(self, aperture, finger='both'):
+        '''
+        @param aperture: goal width in mm, with the same meaning as in set_goal_aperture():
+        the distance between the fingers for 'both' (split evenly), or one finger's
+        distance from the centre line for 'left' or 'right'.
+        Non-blocking: one SYNC_WRITE packet, no reads, no waiting.
+        @return dict {servo id: goal position sent}
+        '''
+        aperture = min(106, max(0, aperture))
+        aperture = (aperture / 2.0) if finger == 'both' else aperture
+        with np.errstate(invalid='ignore'):
+            theta = self.aperture_to_theta(aperture)
+        if not math.isfinite(theta):
+            raise ValueError(f'aperture {aperture} mm per finger is outside the linkage range')
+        left = self.theta_to_position(theta, finger='left') if finger in ('both', 'left') else None
+        right = self.theta_to_position(theta, finger='right') if finger in ('both', 'right') else None
+        return self.command_positions(left=left, right=right)
+
     def poke(self, direction: str, speed, aperture, debug=False):
         '''
         @param direction: 'left' or 'right' to poke the left or right finger
