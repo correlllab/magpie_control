@@ -50,11 +50,14 @@ class FakePacketHandler:
         # A crude servo: with motion_step > 0, each state read first moves the servo up to
         # motion_step units toward its goal. A finger stops at stops[id], an object, and then
         # reads a load of stiffness units per servo unit that its goal lies past the object,
-        # with bit 10 set for finger 1 as the squeeze bench recorded.
+        # with bit 10 set for finger 1 as the squeeze bench recorded. The load register takes a new
+        # value only every load_refresh_reads state reads, as the AX-12's did about every 131 ms.
         self.motion_step = 0
         self.stops = {}
         self.stiffness = 0.0
         self.close_sign = {1: 1, 2: -1}
+        self.load_refresh_reads = 1
+        self.state_reads = {i: 0 for i in ids}
 
     def move(self, dxl_id):
         table = self.tables[dxl_id]
@@ -69,7 +72,9 @@ class FakePacketHandler:
                 position = stop
                 load = min(1023, max(0, int(self.stiffness * sign * (goal - stop))))
         self.set_word(dxl_id, 36, position)
-        self.set_word(dxl_id, 40, load | (1024 if load and self.close_sign[dxl_id] > 0 else 0))
+        if self.state_reads[dxl_id] % self.load_refresh_reads == 0:
+            self.set_word(dxl_id, 40, load | (1024 if load and self.close_sign[dxl_id] > 0 else 0))
+        self.state_reads[dxl_id] += 1
 
     def set_word(self, dxl_id, address, value):
         self.tables[dxl_id][address] = value & 0xFF

@@ -8,12 +8,12 @@ Ctrl-C. The fingers then go back to --aperture. --force is the force of one fing
 quantity that Gripper.load_to_N gives and /gripper/state reports as force.
 
 Each tick is one read_state() (one READ per servo) and one command_positions() (one SYNC_WRITE).
-Each finger's goal moves toward closing by --gain servo units per unit of load below the target,
-at most --max-step units per tick, and stays within --max-lead units of the finger; a load above
-the target moves the goal back. The servo's position loop turns the goal's lead into torque. The
-torque limit, by default 1.5 times the target load plus 50, caps the force if the loop overshoots.
-A servo that reports an overload gets its torque limit written again, and its goal restarts from
-where the finger is.
+Before contact each finger's goal advances --approach-step servo units per tick. After contact
+the goal moves only when the servo's load register shows a new value, about every 131 ms: by
+--gain servo units per unit of load below the target, at most --max-step units (ForceHold). The
+servo's position loop turns the goal's lead over the finger into torque. The torque limit, by
+default 1.5 times the target load plus 50, caps the force if the loop overshoots. A servo that
+reports an overload gets its torque limit written again, and its goal restarts from the finger.
 
 With --viewer a second process plots the force, the aperture and the loop rate as they arrive.
 
@@ -50,27 +50,58 @@ def _interrupt(signum, frame):
 
 
 class ForceHold:
-    """Force control of one finger through its goal position."""
+    """Force control of one finger through its goal position.
 
-    def __init__(self, target_load, close_sign, gain=0.01, max_step=2.0, max_lead=40.0):
+    Before contact the goal advances approach_step servo units per tick. Contact is a finger that
+    lags its goal by contact_lead units, or a load above half the target. After contact the goal
+    moves only when a new load value arrives, because the AX-12's present load changes only about
+    every 131 ms (Section 4 of docs/experiments/20261203-ax12_bandwidth). A load value that has not
+    changed for load_period_s counts as a new value. Each new value moves the goal toward closing
+    by gain servo units per unit of load below the target, at most max_step units; a load above the
+    target moves it back. The goal stays within max_lead units of the finger and inside limits.
+    """
+
+    def __init__(self, target_load, close_sign, gain=0.02, max_step=4.0, approach_step=0.5,
+                 contact_lead=5.0, max_lead=40.0, load_period_s=0.131, limits=(0, 1023)):
         self.target_load = float(target_load)
         self.close_sign = close_sign   # +1 when the finger closes toward larger servo units
         self.gain = gain
         self.max_step = max_step
+        self.approach_step = approach_step
+        self.contact_lead = contact_lead
         self.max_lead = max_lead
+        self.load_period_s = load_period_s
+        self.limits = limits
         self.goal = None
+        self.contact = False
+        self.last_load = None
+        self.last_step_t = None
+        self.load_steps = 0
 
     def reset(self, position):
         self.goal = float(position)
+        self.contact = False
+        self.last_load = None
+        self.last_step_t = None
 
-    def update(self, position, load):
-        """New goal (servo units, float) from the present position and load magnitude (0-1023)."""
+    def update(self, position, load, now):
+        """New goal (servo units, float) from the present position, load magnitude and time (s)."""
         if self.goal is None:
-            self.goal = float(position)
-        step = min(self.max_step, max(-self.max_step, self.gain * (self.target_load - load)))
-        lead = self.close_sign * (self.goal + self.close_sign * step - position)
-        lead = min(self.max_lead, max(-self.max_lead, lead))
-        self.goal = position + self.close_sign * lead
+            self.reset(position)
+        if not self.contact:
+            lead = self.close_sign * (self.goal - position)
+            if lead >= self.contact_lead or load >= 0.5 * self.target_load:
+                self.contact = True
+            else:
+                self.goal += self.close_sign * self.approach_step
+        if self.contact and (load != self.last_load or self.last_step_t is None
+                             or now - self.last_step_t >= self.load_period_s):
+            step = min(self.max_step, max(-self.max_step, self.gain * (self.target_load - load)))
+            self.goal += self.close_sign * step
+            self.last_load, self.last_step_t = load, now
+            self.load_steps += 1
+        lead = min(self.max_lead, max(-self.max_lead, self.close_sign * (self.goal - position)))
+        self.goal = min(self.limits[1], max(self.limits[0], position + self.close_sign * lead))
         return self.goal
 
 
@@ -90,10 +121,14 @@ def parse_args(argv=None):
                         help='AX-12 moving speed; 0 is no speed limit')
     parser.add_argument('--torque-limit', type=int, default=None,
                         help='AX-12 torque limit (0-1023); default 1.5 x target load + 50')
-    parser.add_argument('--gain', type=float, default=0.01,
-                        help='goal step per tick per unit of load error, servo units')
-    parser.add_argument('--max-step', type=float, default=2.0,
-                        help='largest goal step per tick, servo units')
+    parser.add_argument('--gain', type=float, default=0.02,
+                        help='goal step per new load value per unit of load error, servo units')
+    parser.add_argument('--max-step', type=float, default=4.0,
+                        help='largest goal step per new load value, servo units')
+    parser.add_argument('--approach-step', type=float, default=0.5,
+                        help='goal step per tick before contact, servo units')
+    parser.add_argument('--contact-lead', type=float, default=5.0,
+                        help='lag of the finger behind its goal that counts as contact (units)')
     parser.add_argument('--max-lead', type=float, default=40.0,
                         help='largest distance of the goal past the finger, servo units')
     parser.add_argument('--no-prompt', action='store_true',
@@ -204,8 +239,10 @@ def main(argv=None):
                       'aperture_mm', 'hw_error_left', 'hw_error_right', 'bus_ms'])
 
     period = 1.0 / args.rate
-    holds = (ForceHold(target_load, +1, args.gain, args.max_step, args.max_lead),
-             ForceHold(target_load, -1, args.gain, args.max_step, args.max_lead))
+    holds = tuple(ForceHold(target_load, sign, gain=args.gain, max_step=args.max_step,
+                            approach_step=args.approach_step, contact_lead=args.contact_lead,
+                            max_lead=args.max_lead, limits=gripper.goal_position_limits(finger))
+                  for sign, finger in ((+1, 'left'), (-1, 'right')))
     ticks, late, overloads, comm_errors, consecutive_errors = 0, 0, 0, 0, 0
     forces, bus_ms, tick_times = [], [], []
     t_contact = None
@@ -239,8 +276,8 @@ def main(argv=None):
                 holds[1].reset(state['position_right'])
             load_left = state['load_raw_left'] & LOAD_MAGNITUDE
             load_right = state['load_raw_right'] & LOAD_MAGNITUDE
-            goal_left = holds[0].update(state['position_left'], load_left)
-            goal_right = holds[1].update(state['position_right'], load_right)
+            goal_left = holds[0].update(state['position_left'], load_left, tick_start)
+            goal_right = holds[1].update(state['position_right'], load_right, tick_start)
             sent = gripper.command_positions(left=goal_left, right=goal_right)
             tick_end = time.perf_counter()
 
@@ -308,6 +345,8 @@ def main(argv=None):
         contact = 'never' if t_contact is None else f'{t_contact:.2f} s'
         print(f'both fingers at 80 % of the target: {contact}; overloads {overloads}; '
               f'failed reads {comm_errors}')
+        print(f'goal steps on new load values: left {holds[0].load_steps}, '
+              f'right {holds[1].load_steps}, in {elapsed:.2f} s')
     if view is not None and view.is_alive():
         print('close the plot window to exit', flush=True)
         view.join()
