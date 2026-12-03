@@ -513,7 +513,7 @@ def step_section(records, tab, upd):
         f"a sample about {1e3 / upd['load']['median']:.1f} times a second.</p>{tab_html}{fig}")
 
 
-def track_section(trk, diag, ros_stream):
+def track_section(trk, diag, ros_stream, limits):
     freqs = [s['f'] for s in trk['A']['sines']]
     rows = []
     for key, label in (('A', 'A: speed 100, torque 200'), ('B', 'B: no speed limit, torque 1023'),
@@ -559,7 +559,27 @@ def track_section(trk, diag, ros_stream):
             f"{t1023['bad_r']} of servo 2 returned a present load above 2047, outside the range of the 11-bit "
             f"register. At torque limit 400 the same motion kept both voltages at or above {t400['vmin'].min():.1f} V, "
             f"and no read failed.</p>")
-    return text + tab + fig
+    tab2 = ''
+    if limits:
+        by = {x['torque']: x for x in limits if x['started'] >= '16:00'}
+        rows = [[x['started'], str(x['torque']), f"{x['vmin'][0]:.1f}", f"{x['vmin'][1]:.1f}", f"{x['gain']:.2f}",
+                 str(x['errors']), str(x['missed']), 'servo 1' if x['led_end'] and x['led_end'][0] == 0 else 'none']
+                for x in limits]
+        tab2 = table(['Run', 'Torque limit', 'Lowest voltage, servo 1 (V)', 'Lowest voltage, servo 2 (V)',
+                      'Gain G at 4 Hz', 'Failed reads', 'Missed periods', 'Restart'], rows, num=(1, 2, 3, 4, 5, 6),
+                     caption='Table 5.2. A 4 Hz sine of 20 mm amplitude around 50 mm without a speed limit, 6 s per '
+                             'run, on 2026-12-03. Lowest voltage: the smallest value of the servo\'s present voltage '
+                             '(register 42, steps of 0.1 V) in the run. Restart: a servo whose LED register, set to 1 '
+                             'before the run, read 0 after it. The gain at 1023 is fitted to the '
+                             f"{next(x for x in limits if x['torque'] == 1023)['n']} samples that were read.")
+        text += (
+            f"<p>At 16:18 the same 4 Hz segment ran again at torque limits 400, 600 and 800 (Table 5.2). No read "
+            f"failed, no period was missed and no servo restarted. At 600 both voltages stayed at or above "
+            f"{by[600]['vmin'].min():.1f} V. At 800 they fell to {by[800]['vmin'][0]:.1f} V at servo 1 and "
+            f"{by[800]['vmin'][1]:.1f} V at servo 2, close to the {v1023.min():.1f} V of the run at 1023. The gain "
+            f"at 4 Hz rose with the limit, from {by[400]['gain']:.2f} at 400 to {by[600]['gain']:.2f} at 600 and "
+            f"{by[800]['gain']:.2f} at 800.</p>")
+    return text + tab + fig + tab2
 
 
 def crossing(sines, level=1 / math.sqrt(2)):
@@ -717,9 +737,9 @@ def future_section():
         "grip force.",
         "Repeat the stall with register 18 set to 4 (overheating only) on both servos. If the "
         "servos then hold the block at the limit for 60 s below 70 °C, GOLEM's grip-hold loop can be removed.",
-        "Read the rating of the 12 V supply and repeat the 4 Hz, 20 mm segment below with a supply "
-        "of at least 5 A. If servo 1 no longer restarts and the reported voltage stays above 11 V, the restarts "
-        "came from the supply." + cmd(
+        "Read the rating of the 12 V supply and repeat the 4 Hz, 20 mm segment below at torque limits 800 and "
+        "1023 with a supply of at least 5 A. If servo 1 no longer restarts at 1023 and the reported voltage stays "
+        "above 11 V at both limits, the voltage drops of Table 5.2 came from the supply." + cmd(
             f'python3 ax12_bench.py track --allow-motion --finger-angles {ang} --speed 0 --torque 1023 --center 50 '
             f'--amplitude 20 --steps 0 --freqs 4 --mark-led --out data/track_supply.json.gz'),
         f"On the H1-2 robot, read the return delay of the left and right grippers in GOLEM's "
@@ -745,11 +765,13 @@ def files_section():
          'the builder and the numbers; python3 build_page.py rebuilds the page'),
         (f'{d}/ax12_bench.py', 'every bench measurement (info, bus, calls, loop, step, squeeze, track)'),
         (f'{d}/ros_check.py', 'the ROS checks of gripper_node'),
-        (f'{d}/runs/', 'the command line of every run on wxie-pc: phase0.sh, typed by hand, and phase1.sh to '
-                       'phase8.sh with their logs'),
+        (f'{d}/runs/', 'the command line of every run on wxie-pc: phase0.sh, typed by hand, phase1.sh to '
+                       'phase8.sh and phase11.sh (the runs of Table 5.2 at 16:18) with their logs'),
+        (f'{d}/README_grasp_hold.md', 'how to run tests/grasp_hold.py on wxie-pc'),
         (f'{d}/data/', 'one gzipped JSON file per run: settings, the servos\' control tables and raw samples'),
         ('src/magpie_control/ax12.py, gripper.py, gripper_node.py, dxl_setup.py', 'the change'),
-        ('tests/test_ax12_streaming.py', '12 tests of the new functions against a simulated bus'),
+        ('tests/grasp_hold.py', 'a grasp at a set force per finger, with a live plot (--viewer)'),
+        ('tests/test_ax12_streaming.py, tests/test_grasp_hold.py', '21 tests against a simulated bus'),
     ]
     return '<ul>' + ''.join(f'<li>{code(p)}: {w}</li>' for p, w in items) + '</ul>'
 
@@ -777,6 +799,19 @@ def build():
                      'bad_l': sum(r[ci['load_raw_left']] > 2047 for r in ok),
                      'bad_r': sum(r[ci['load_raw_right']] > 2047 for r in ok),
                      'led_end': res['led_reads'][-1][2] if res.get('led_reads') else None})
+    limits = []
+    for name in ('track_diag_4hz_a20_t1023', 'track_diag_4hz_a20_t400', 'track_diag_4hz_a20_t400_p11',
+                 'track_diag_4hz_a20_t600_p11', 'track_diag_4hz_a20_t800_p11'):
+        if not A.exists(name):
+            continue
+        d, tr = A.load(name), A.track(name)
+        res = d['results']
+        ci = {k: i for i, k in enumerate(res['columns'])}
+        volts = np.array([[r[ci['voltage_left']], r[ci['voltage_right']]] for r in res['rows'] if not r[ci['error']]])
+        limits.append({'started': d['meta']['started'][11:19], 'torque': d['meta']['torque'],
+                       'vmin': volts.min(axis=0), 'gain': tr['sines'][0]['gain'], 'n': tr['sines'][0]['n'],
+                       'errors': res['errors'], 'missed': res['missed_periods'],
+                       'led_end': res['led_reads'][-1][2] if res.get('led_reads') else None})
     sq = A.squeeze()
     rm = A.ros('ros_main')
     r10, r100 = A.ros('ros_final_default'), A.ros('ros_final_100hz')
@@ -798,7 +833,7 @@ def build():
         'BUS': bus_section(b),
         'CALLS': calls_section(c, loops),
         'STEP': step_section(records, tab, upd),
-        'TRACK': track_section(trk, diag, r100['stream']),
+        'TRACK': track_section(trk, diag, r100['stream'], limits),
         'FORCE': force_section(tab, sq, torque_test),
         'ROS': ros_section(rm, r10, r100, subs, cpu, trk),
         'RDT': rdt_section(reads_at_rdt0(loops, step_rows, trk)),
