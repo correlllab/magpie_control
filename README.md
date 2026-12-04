@@ -216,6 +216,19 @@ python3 tests/grasp_hold.py --port /dev/ttyACM0 \
 	- Both goals go out in one SYNC_WRITE packet. The call returns when the fingers reach the goal or have stopped
 	  against an object for 0.1 s, at the latest after the fixed wait of earlier versions (11 ms per servo unit of travel).
 
+#### Tests of the node
+
+`tests/test_gripper_node.py` starts the node with the real `Gripper` and `Ax12` classes over a simulated bus and
+calls its services and topics as GOLEM's `golem_skills` does: `set_position` with speed 1.0, `set_force` before
+`close`, and `reset_overload` then `close` after a simulated overload, each within GOLEM's timeout of 0.15 s. It
+checks the responses and the packets on the bus. It needs the sourced workspace and is skipped without it:
+
+```bash
+source /opt/ros/humble/setup.bash && source ~/ws_ctrl/install/setup.bash
+python3 -m pytest tests/test_ax12_streaming.py tests/test_grasp_hold.py tests/test_gripper_node.py \
+	-p no:launch_testing -p no:launch_ros
+```
+
 #### Action
 
 - `/gripper/deligrasp` (`magpie_msgs/action/DeliGrasp`)
