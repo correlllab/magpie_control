@@ -135,7 +135,8 @@ ros2 run magpie_control gripper_node
 - `port` (string, default: `/dev/ttyUSB0`): explicit serial device when auto-detect is disabled.
 - `use_eflesh` (bool, default: `false`): enable eflesh sensor initialization.
 - `default_speed` (int, default: `100`): initial Dynamixel moving speed setting.
-- `default_torque` (int, default: `200`): initial Dynamixel torque limit.
+- `default_torque` (int, default: `600`): Dynamixel torque limit at startup and after `reset_parameters`. 600 gives
+  12.8 N per finger by `Gripper.load_to_N`; the earlier default, 200, gave 3.5 N. `set_force` replaces it.
 - `state_rate_hz` (float, default: `10.0`): rate of `/gripper/state`. The node sustains `100.0`; check first that
   your subscribers keep up (Python subscribers spinning a `MultiThreadedExecutor` fell behind a 100 Hz topic).
 
@@ -202,7 +203,7 @@ python3 tests/grasp_hold.py --port /dev/ttyACM0 \
 - `/gripper/open` (`std_srvs/srv/Trigger`): both goals in one SYNC_WRITE packet; returns without waiting for the motion
 - `/gripper/close` (`std_srvs/srv/Trigger`): as `open`
 - `/gripper/calibrate` (`std_srvs/srv/Trigger`)
-- `/gripper/reset_parameters` (`std_srvs/srv/Trigger`): default torque limit (200), speed and compliance, then open
+- `/gripper/reset_parameters` (`std_srvs/srv/Trigger`): `default_torque`, `default_speed` and compliance, then open
 - `/gripper/reset_overload` (`std_srvs/srv/Trigger`): as `reset_parameters`, but the torque limit goes back to the last one
   set with `set_force` and the fingers stay where they are
 - `/gripper/set_force` (`magpie_msgs/srv/SetGripperForce`):
