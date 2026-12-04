@@ -26,6 +26,11 @@ from magpie_control.board_calibration import (
 AX12_PROTOCOL_VERSION = 1.0
 AX12_ADDR_ID = 3
 AX12_ADDR_BAUD = 4
+# Return delay time: the servo waits 2 us x this value before its status packet.
+# Factory value 250 (500 us). EEPROM: it survives power cycles.
+AX12_ADDR_RETURN_DELAY = 5
+# Status return level: 0 = reply to PING only, 1 = also to READ, 2 = to every instruction.
+AX12_ADDR_STATUS_RETURN_LEVEL = 16
 
 # Common baud-rate settings for AX-12A.
 # Formula: baud = 2_000_000 / (value + 1)
@@ -209,6 +214,58 @@ def calibration(
     return write_calibration(port_handler, packet_handler, new, board_id)
 
 
+def read_timing(port: str, baudrate: int, motor_ids: Iterable[int]) -> dict[int, tuple[int, int]]:
+    """Return {id: (return delay register, status return level)} for each motor."""
+    handlers = _open_port(port, baudrate)
+    if handlers == (None, None):
+        raise RuntimeError(f"Could not open {port} at {baudrate} bps")
+
+    port_handler, packet_handler = handlers
+    timing = {}
+    try:
+        for motor_id in motor_ids:
+            values = []
+            for address in (AX12_ADDR_RETURN_DELAY, AX12_ADDR_STATUS_RETURN_LEVEL):
+                value, comm_result, dxl_error = packet_handler.read1ByteTxRx(
+                    port_handler, motor_id, address
+                )
+                if comm_result != COMM_SUCCESS:
+                    raise RuntimeError(f"id {motor_id}: {packet_handler.getTxRxResult(comm_result)}")
+                values.append(value)
+            timing[motor_id] = (values[0], values[1])
+    finally:
+        port_handler.closePort()
+    return timing
+
+
+def set_return_delay(port: str, baudrate: int, motor_id: int, value: int) -> int:
+    """Write the return delay register (EEPROM) and return the value read back."""
+    if not 0 <= value <= 254:
+        raise ValueError("Return delay must be in [0, 254] (units of 2 us).")
+
+    handlers = _open_port(port, baudrate)
+    if handlers == (None, None):
+        raise RuntimeError(f"Could not open {port} at {baudrate} bps")
+
+    port_handler, packet_handler = handlers
+    try:
+        comm_result, dxl_error = packet_handler.write1ByteTxRx(
+            port_handler, motor_id, AX12_ADDR_RETURN_DELAY, value
+        )
+        if comm_result != COMM_SUCCESS:
+            raise RuntimeError(packet_handler.getTxRxResult(comm_result))
+        if dxl_error != 0:
+            raise RuntimeError(packet_handler.getRxPacketError(dxl_error))
+        readback, comm_result, _ = packet_handler.read1ByteTxRx(
+            port_handler, motor_id, AX12_ADDR_RETURN_DELAY
+        )
+        if comm_result != COMM_SUCCESS:
+            raise RuntimeError(packet_handler.getTxRxResult(comm_result))
+        return readback
+    finally:
+        port_handler.closePort()
+
+
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Discover/configure AX-12 motors")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -263,6 +320,20 @@ def _parse_args() -> argparse.Namespace:
                             help="Servo IDs of finger 1 and finger 2 (default: 1 2)")
     cal_parser.add_argument("--label", help="Name of the gripper, at most 16 ASCII characters")
     cal_action.add_argument("--erase", action="store_true", help="Clear the stored table")
+
+    timing_parser = sub.add_parser(
+        "timing", help="Show (and optionally set) return delay and status return level"
+    )
+    timing_parser.add_argument("--port", required=True, help="Serial port, e.g., /dev/ttyACM0")
+    timing_parser.add_argument("--baud", type=int, default=1_000_000, help="Current baudrate")
+    timing_parser.add_argument("--ids", type=int, nargs="+", default=[1, 2], help="Motor IDs")
+    timing_parser.add_argument(
+        "--set-return-delay",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Write the return delay register (EEPROM) to N (2 us units; factory 250)",
+    )
 
     return parser.parse_args()
 
@@ -344,6 +415,18 @@ def main() -> int:
               f"finger_ids={stored.finger_ids[0]} {stored.finger_ids[1]}")
         for name in ANGLE_NAMES:
             print(f"  {name} = {stored.angles[name]:.2f}")
+        return 0
+
+    if args.cmd == "timing":
+        if args.set_return_delay is not None:
+            for motor_id in args.ids:
+                readback = set_return_delay(args.port, args.baud, motor_id, args.set_return_delay)
+                print(f"id {motor_id}: return delay set to {readback}")
+                if readback != args.set_return_delay:
+                    print(f"id {motor_id}: read back {readback}, expected {args.set_return_delay}")
+                    return 3
+        for motor_id, (delay, level) in read_timing(args.port, args.baud, args.ids).items():
+            print(f"id {motor_id}: return delay {delay} ({2 * delay} us), status return level {level}")
         return 0
 
     return 1

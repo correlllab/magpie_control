@@ -1,0 +1,27 @@
+phase5 starts 12:46:15
+=== 12:46:15 python3 /home/user/magpie_bw/bench/ax12_bench.py track --allow-motion --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --speed 0 --torque 1023 --center 50 --amplitude 20 --steps 0 --freqs 4 --sine-seconds 6 --mark-led --out /home/user/magpie_bw/results/track_diag_4hz_a20_t1023.json.gz --label diagnostic: 4 Hz, 20 mm, torque 1023, LED marks restarts
+Succeeded to open the port
+Succeeded to change the baudrate
+Eflesh sensors not initialized
+Successfully closed port
+missed_periods                       168
+errors                               30
+wrote /home/user/magpie_bw/results/track_diag_4hz_a20_t1023.json.gz
+exit 0
+=== 12:46:25 python3 /home/user/magpie_bw/bench/ax12_bench.py track --allow-motion --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --speed 0 --torque 400 --center 50 --amplitude 20 --steps 0 --freqs 4 --sine-seconds 6 --mark-led --out /home/user/magpie_bw/results/track_diag_4hz_a20_t400.json.gz --label diagnostic: 4 Hz, 20 mm, torque 400, LED marks restarts
+Succeeded to open the port
+Succeeded to change the baudrate
+Eflesh sensors not initialized
+Successfully closed port
+missed_periods                       0
+errors                               0
+wrote /home/user/magpie_bw/results/track_diag_4hz_a20_t400.json.gz
+exit 0
+node_cpu origin_main ticks 202 clk_tck 100 wall 30.006298235 cores .0673
+node_cpu branch ticks 536 clk_tck 100 wall 30.007382417 cores .1786
+Succeeded to open the port
+Succeeded to change the baudrate
+id 1 position 294 torque_enable 1 return_delay 0 led 0
+id 2 position 716 torque_enable 1 return_delay 0 led 0
+Successfully closed port
+phase5 done 12:48:00

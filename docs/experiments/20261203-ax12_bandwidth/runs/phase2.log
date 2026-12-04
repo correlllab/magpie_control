@@ -1,0 +1,80 @@
+id 1: return delay set to 0
+id 2: return delay set to 0
+id 1: return delay 0 (0 us), status return level 2
+id 2: return delay 0 (0 us), status return level 2
+=== 12:19:08 env PYTHONPATH=/home/user/magpie_bw/branch/src python3 /home/user/magpie_bw/bench/ax12_bench.py bus --n 2000 --allow-motion --out /home/user/magpie_bw/results/bus_rdt0_motion.json --label branch, return delay 0, holding
+read2_position                       {'n': 2000, 'median_us': 529.1, 'p95_us': 999.2, 'p99_us': 1051.4, 'max_us': 1058.5, 'mean_us': 548.0}  failures=0 cpu_us/call=486.2
+read11_state                         {'n': 2000, 'median_us': 587.6, 'p95_us': 1000.9, 'p99_us': 1060.9, 'max_us': 1158.9, 'mean_us': 698.1}  failures=0 cpu_us/call=629.4
+state_two_servos                     {'n': 2000, 'median_us': 1059.2, 'p95_us': 1997.8, 'p99_us': 2004.6, 'max_us': 2121.7, 'mean_us': 1270.2}  failures=0 cpu_us/call=1136.2
+sync_write_hold                      {'n': 2000, 'median_us': 116.3, 'p95_us': 585.6, 'p99_us': 690.2, 'max_us': 755.4, 'mean_us': 188.7}  failures=0 cpu_us/call=25.0
+cycle_state_and_sync_write           {'n': 2000, 'median_us': 1996.7, 'p95_us': 2579.0, 'p99_us': 2584.1, 'max_us': 6121.7, 'mean_us': 1973.1}  failures=0 cpu_us/call=1522.0
+write2_ack_hold                      {'n': 2000, 'median_us': 526.4, 'p95_us': 999.8, 'p99_us': 1002.3, 'max_us': 1058.9, 'mean_us': 580.0}  failures=0 cpu_us/call=517.1
+wrote /home/user/magpie_bw/results/bus_rdt0_motion.json
+=== 12:19:19 env PYTHONPATH=/home/user/magpie_bw/branch/src python3 /home/user/magpie_bw/bench/ax12_bench.py bus --n 2000 --allow-motion --blocking-reads 0.05 --out /home/user/magpie_bw/results/bus_rdt0_motion_blocking.json --label branch, return delay 0, holding, serial timeout 50 ms
+read2_position                       {'n': 2000, 'median_us': 950.2, 'p95_us': 1057.6, 'p99_us': 1124.6, 'max_us': 1184.4, 'mean_us': 795.5}  failures=0 cpu_us/call=93.1
+read11_state                         {'n': 2000, 'median_us': 999.4, 'p95_us': 1121.7, 'p99_us': 1134.2, 'max_us': 1138.8, 'mean_us': 989.7}  failures=0 cpu_us/call=93.0
+state_two_servos                     {'n': 2000, 'median_us': 1999.6, 'p95_us': 2014.8, 'p99_us': 2053.2, 'max_us': 2057.2, 'mean_us': 1999.2}  failures=0 cpu_us/call=207.2
+sync_write_hold                      {'n': 2000, 'median_us': 119.1, 'p95_us': 599.7, 'p99_us': 690.7, 'max_us': 750.8, 'mean_us': 187.2}  failures=0 cpu_us/call=26.4
+cycle_state_and_sync_write           {'n': 2000, 'median_us': 2512.3, 'p95_us': 2583.2, 'p99_us': 2587.7, 'max_us': 6246.8, 'mean_us': 2501.1}  failures=0 cpu_us/call=240.5
+write2_ack_hold                      {'n': 2000, 'median_us': 986.7, 'p95_us': 1057.7, 'p99_us': 1123.3, 'max_us': 1180.6, 'mean_us': 822.7}  failures=0 cpu_us/call=77.7
+wrote /home/user/magpie_bw/results/bus_rdt0_motion_blocking.json
+=== 12:19:34 env PYTHONPATH=/home/user/magpie_bw/origin_main/src python3 /home/user/magpie_bw/bench/ax12_bench.py calls --n 1000 --allow-motion --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --out /home/user/magpie_bw/results/calls_main_rdt0.json --label origin/main f215020, return delay 0
+legacy_state_10_reads                {'n': 1000, 'median_us': 5005.9, 'p95_us': 6363.3, 'p99_us': 7581.1, 'max_us': 9117.4, 'mean_us': 5239.2}  failures=0 cpu_us/call=4665.1
+get_aperture                         {'n': 1000, 'median_us': 1000.0, 'p95_us': 1479.9, 'p99_us': 2000.5, 'max_us': 2089.2, 'mean_us': 1053.2}  failures=0 cpu_us/call=930.9
+set_goal_aperture_default_1mm        {'n': 10, 'median_us': 50176.1, 'p95_us': 81291.4, 'p99_us': 81291.4, 'max_us': 81291.4, 'mean_us': 52823.9}  failures=0 cpu_us/call=
+set_goal_aperture_no_record_1mm      {'n': 10, 'median_us': 13969.5, 'p95_us': 35958.6, 'p99_us': 35958.6, 'max_us': 35958.6, 'mean_us': 15080.1}  failures=0 cpu_us/call=
+set_goal_aperture_no_wait_1mm        {'n': 10, 'median_us': 2987.6, 'p95_us': 3845.5, 'p99_us': 3845.5, 'max_us': 3845.5, 'mean_us': 3203.0}  failures=0 cpu_us/call=
+set_goal_aperture_default_5mm        {'n': 10, 'median_us': 233780.8, 'p95_us': 247787.9, 'p99_us': 247787.9, 'max_us': 247787.9, 'mean_us': 233775.7}  failures=0 cpu_us/call=
+set_goal_aperture_no_record_5mm      {'n': 10, 'median_us': 137088.7, 'p95_us': 168690.7, 'p99_us': 168690.7, 'max_us': 168690.7, 'mean_us': 145789.8}  failures=0 cpu_us/call=
+set_goal_aperture_no_wait_5mm        {'n': 10, 'median_us': 2950.3, 'p95_us': 3012.2, 'p99_us': 3012.2, 'max_us': 3012.2, 'mean_us': 2954.4}  failures=0 cpu_us/call=
+wrote /home/user/magpie_bw/results/calls_main_rdt0.json
+=== 12:19:58 env PYTHONPATH=/home/user/magpie_bw/origin_main/src python3 /home/user/magpie_bw/bench/ax12_bench.py loop --legacy --rate 100 --duration 60 --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --out /home/user/magpie_bw/results/loop_main_legacy_rdt0_100hz.json --label origin/main 10-read sequence, return delay 0
+cycles                               5608
+scheduled_periods                    5999
+missed_periods                       391
+errors                               0
+achieved_rate_hz                     93.48
+finished_within_period               5217
+cpu_fraction_of_one_core             0.57
+wrote /home/user/magpie_bw/results/loop_main_legacy_rdt0_100hz.json
+=== 12:20:58 env PYTHONPATH=/home/user/magpie_bw/branch/src python3 /home/user/magpie_bw/bench/ax12_bench.py calls --n 1000 --allow-motion --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --out /home/user/magpie_bw/results/calls_branch_rdt0.json --label branch, return delay 0
+legacy_state_10_reads                {'n': 1000, 'median_us': 5130.8, 'p95_us': 6920.1, 'p99_us': 8534.7, 'max_us': 9585.1, 'mean_us': 5467.8}  failures=0 cpu_us/call=4727.3
+get_aperture                         {'n': 1000, 'median_us': 1000.2, 'p95_us': 1636.2, 'p99_us': 2051.4, 'max_us': 2176.2, 'mean_us': 1103.3}  failures=0 cpu_us/call=949.3
+read_state                           {'n': 1000, 'median_us': 1530.2, 'p95_us': 2005.5, 'p99_us': 2119.9, 'max_us': 2132.5, 'mean_us': 1585.4}  failures=0 cpu_us/call=1280.2
+set_goal_aperture_default_1mm        {'n': 10, 'median_us': 47062.4, 'p95_us': 74744.3, 'p99_us': 74744.3, 'max_us': 74744.3, 'mean_us': 48932.4}  failures=0 cpu_us/call=
+set_goal_aperture_no_record_1mm      {'n': 10, 'median_us': 13726.8, 'p95_us': 35958.4, 'p99_us': 35958.4, 'max_us': 35958.4, 'mean_us': 14938.5}  failures=0 cpu_us/call=
+set_goal_aperture_no_wait_1mm        {'n': 10, 'median_us': 2938.5, 'p95_us': 3068.3, 'p99_us': 3068.3, 'max_us': 3068.3, 'mean_us': 2916.5}  failures=0 cpu_us/call=
+command_aperture_1mm                 {'n': 10, 'median_us': 328.8, 'p95_us': 540.0, 'p99_us': 540.0, 'max_us': 540.0, 'mean_us': 386.3}  failures=0 cpu_us/call=
+set_goal_aperture_default_5mm        {'n': 10, 'median_us': 203894.8, 'p95_us': 226703.8, 'p99_us': 226703.8, 'max_us': 226703.8, 'mean_us': 205997.6}  failures=0 cpu_us/call=
+set_goal_aperture_no_record_5mm      {'n': 10, 'median_us': 135164.7, 'p95_us': 157107.9, 'p99_us': 157107.9, 'max_us': 157107.9, 'mean_us': 143846.5}  failures=0 cpu_us/call=
+set_goal_aperture_no_wait_5mm        {'n': 10, 'median_us': 2939.4, 'p95_us': 3045.2, 'p99_us': 3045.2, 'max_us': 3045.2, 'mean_us': 2919.6}  failures=0 cpu_us/call=
+command_aperture_5mm                 {'n': 10, 'median_us': 457.9, 'p95_us': 522.1, 'p99_us': 522.1, 'max_us': 522.1, 'mean_us': 420.2}  failures=0 cpu_us/call=
+wrote /home/user/magpie_bw/results/calls_branch_rdt0.json
+=== 12:21:27 env PYTHONPATH=/home/user/magpie_bw/branch/src python3 /home/user/magpie_bw/bench/ax12_bench.py loop --rate 100 --duration 60 --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --out /home/user/magpie_bw/results/loop_branch_read_rdt0_100hz.json --label branch read_state, return delay 0
+cycles                               5999
+scheduled_periods                    5999
+missed_periods                       0
+errors                               0
+achieved_rate_hz                     100.0
+finished_within_period               5999
+cpu_fraction_of_one_core             0.129
+wrote /home/user/magpie_bw/results/loop_branch_read_rdt0_100hz.json
+=== 12:22:27 env PYTHONPATH=/home/user/magpie_bw/branch/src python3 /home/user/magpie_bw/bench/ax12_bench.py loop --rate 200 --duration 60 --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --out /home/user/magpie_bw/results/loop_branch_read_rdt0_200hz.json --label branch read_state 200 Hz, return delay 0
+cycles                               11999
+scheduled_periods                    11999
+missed_periods                       0
+errors                               0
+achieved_rate_hz                     199.99
+finished_within_period               11999
+cpu_fraction_of_one_core             0.263
+wrote /home/user/magpie_bw/results/loop_branch_read_rdt0_200hz.json
+=== 12:23:28 env PYTHONPATH=/home/user/magpie_bw/branch/src python3 /home/user/magpie_bw/bench/ax12_bench.py loop --hold --allow-motion --rate 100 --duration 600 --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --out /home/user/magpie_bw/results/loop_branch_hold_rdt0_100hz_600s.json --label branch read_state + SYNC_WRITE hold, 10 min, return delay 0
+cycles                               59999
+scheduled_periods                    59999
+missed_periods                       0
+errors                               0
+achieved_rate_hz                     100.0
+finished_within_period               59999
+cpu_fraction_of_one_core             0.134
+wrote /home/user/magpie_bw/results/loop_branch_hold_rdt0_100hz_600s.json
+=== 12:33:28 phase2 done
