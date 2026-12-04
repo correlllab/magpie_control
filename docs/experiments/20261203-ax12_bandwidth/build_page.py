@@ -731,18 +731,24 @@ def golem_sequence_text():
                         '(golem_sequence.py, runs/phase12.sh), without an object between the pads. Durations from '
                         'the call to the response in the client.')
     sp = {c['position']: c for c in calls if c['name'] == 'set_position'}
-    hold = [c for c in calls if c['name'] in ('reset_overload', 'close')]
+    first_close = next(i for i, c in enumerate(calls) if c['name'] == 'close')
+    hold = [c for c in calls[first_close + 1:] if c['name'] in ('reset_overload', 'close')]   # the grip-hold ticks
     return (
         f"<p>{code('golem_sequence.py')} called the services of a running node in the order and with the "
         f"timeouts of {code('golem_skills/base.py')}: {code('set_position')} 106 mm at speed 1.0, "
         f"{code('set_force')} 15 N and {code('close')}, a settle of 1 s, then 25 grip-hold ticks at 5 Hz of "
         f"{code('reset_overload')} and {code('close')} with a timeout of 0.15 s each, and finally "
         f"{code('set_position')} 50 mm and 106 mm. The node ran from commit 9d9b373 of pull request 5, which "
-        f"contains this branch up to 2b73a44. All {len(calls)} calls succeeded (Table 7.2). The longest of the {len(hold)} hold "
-        f"calls took {max(c['seconds'] for c in hold) * 1e3:.1f} ms. {code('set_position')} to 50 mm returned "
+        f"contains this branch up to 2b73a44. All {len(calls)} calls succeeded (Table 7.2). The longest of the "
+        f"{len(hold)} calls of the grip-hold ticks took {max(c['seconds'] for c in hold) * 1e3:.1f} ms. "
+        f"{code('set_position')} to 50 mm returned "
         f"after {sp[50.0]['seconds'] * 1e3:.0f} ms at {sp[50.0]['actual_position']:.2f} mm. No object was held, "
         f"so no overload occurred; the recovery from an overload ran on the simulated bus "
-        f"({code('tests/test_gripper_node.py')}).</p>{tab}")
+        f"({code('tests/test_gripper_node.py')}).</p>{tab}"
+        f"<p>The client aborted at exit, after it had written its results, because its executor thread was still "
+        f"running ({code('terminate called without an active exception')} in {code('runs/phase12_golem.log')}). "
+        f"{code('golem_sequence.py')} now joins that thread before it shuts down. Against the node on the "
+        f"simulated bus it then exited with status 0.</p>")
 
 
 def reads_at_rdt0(loops, step_meta_rows, trk):
