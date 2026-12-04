@@ -25,8 +25,16 @@ except ModuleNotFoundError as exc:
 # Import existing gripper class
 from magpie_control.ax12 import Ax12
 from magpie_control.board_calibration import (
-    ANGLE_NAMES, BOARD_ID, BoardCalibrationError, read_calibration)
+    ANGLE_NAMES, BOARD_ID, BoardCalibrationError, angle_differences, fingers_exchanged,
+    read_calibration)
 from magpie_control.gripper import Gripper
+
+
+# Defaults of the finger angle parameters (degrees): the historical values of the Gripper class.
+DEFAULT_FINGER_ANGLES = {
+    'finger1theta_min': 85.0, 'finger1theta_max': 176.0, 'finger1theta_90': 150.0,
+    'finger2theta_min': 218.0, 'finger2theta_max': 304.0, 'finger2theta_90': 245.0,
+}
 
 
 class GripperNode(Node):
@@ -51,18 +59,16 @@ class GripperNode(Node):
         # Per-gripper finger angle limits (degrees). Floats so per-gripper
         # calibration can use sub-degree precision. Defaults match the
         # historical hardcoded values in the Gripper class.
-        self.declare_parameter('finger1theta_min', 85.0)
-        self.declare_parameter('finger1theta_max', 176.0)
-        self.declare_parameter('finger1theta_90', 150.0)
-        self.declare_parameter('finger2theta_min', 218.0)
-        self.declare_parameter('finger2theta_max', 304.0)
-        self.declare_parameter('finger2theta_90', 245.0)
-        # Take the six angles above from the calibration table on the gripper's OpenRB-150
-        # (firmware/openrb_gripper_bridge) at ID board_calibration_id, once at startup, and set
-        # the parameters to them; `ros2 param get` then reads them. Without a stored table, as
-        # with the stock bridge firmware, the node keeps the parameters and logs a warning.
-        self.declare_parameter('calibration_from_board', False)
+        for name, degrees in DEFAULT_FINGER_ANGLES.items():
+            self.declare_parameter(name, degrees)
+        # At startup the node reads the calibration table on the gripper's OpenRB-150
+        # (firmware/openrb_gripper_bridge) at ID board_calibration_id. Angles stored there take
+        # priority over the six parameters above, which are then set to them; without a stored
+        # table, as with the stock bridge firmware, the parameters are used. Angles given both
+        # ways that differ by more than calibration_tolerance_deg are logged as an error.
+        self.declare_parameter('calibration_from_board', True)
         self.declare_parameter('board_calibration_id', BOARD_ID)
+        self.declare_parameter('calibration_tolerance_deg', 0.5)
 
         # Get parameters
         auto_detect = self.get_parameter('auto_detect_port').value
@@ -287,22 +293,45 @@ class GripperNode(Node):
         return response
 
     def load_board_calibration(self):
-        """Replace the six finger angles by those stored on the OpenRB-150, if it stores any."""
+        """Use the finger angles stored on the OpenRB-150 if it stores any, else the parameters.
+
+        Angles also set by the launch file are compared with the stored ones, so that a launch
+        file that names another gripper's angles or port (a swap) is reported.
+        """
         board_id = int(self.get_parameter('board_calibration_id').value)
+        tolerance = float(self.get_parameter('calibration_tolerance_deg').value)
+        given = {n: float(self.get_parameter(n).value) for n in ANGLE_NAMES}
+        launched = given != DEFAULT_FINGER_ANGLES
+        source = 'the launch parameters' if launched else 'the default parameters'
         try:
             stored = read_calibration(Ax12.portHandler, Ax12.packetHandler, board_id)
         except BoardCalibrationError as e:
             self.get_logger().error(f'Calibration table at ID {board_id} not read ({e}); '
-                                    'finger angles from the parameters')
+                                    f'finger angles from {source}')
             return
         if stored is None:
-            self.get_logger().warning(f'No calibration stored at ID {board_id}; '
-                                      'finger angles from the parameters')
+            self.get_logger().info(f'No calibration stored on the board at ID {board_id}; '
+                                   f'finger angles from {source}')
             return
         ids = (self.gripper.Finger1.id, self.gripper.Finger2.id)
         if tuple(stored.finger_ids) != ids:
             self.get_logger().warning(
                 f'The board stores finger IDs {stored.finger_ids}, the node uses {ids}')
+        if launched:
+            differences = angle_differences(stored.angles, given, tolerance)
+            if differences:
+                exchanged = (' The launch parameters give each finger the angles stored for the other.'
+                             if fingers_exchanged(stored.angles, given, tolerance) else '')
+                self.get_logger().error(
+                    f"Finger angles of the launch parameters and of the board (label '{stored.label}') "
+                    f'differ by more than {tolerance} deg: '
+                    + '; '.join(f'{n} {b:.2f} on the board, {p:.2f} in the parameters'
+                                for n, (b, p) in differences.items())
+                    + f'.{exchanged} The node uses the angles of the board. A launch file that names '
+                    "another gripper's port or angles gives this error.")
+            else:
+                self.get_logger().info(
+                    f'Finger angles of the launch parameters agree with the board within {tolerance} deg')
         for name in ANGLE_NAMES:
             setattr(self.gripper, name[0].upper() + name[1:], stored.angles[name])
         self.set_parameters([Parameter(name, value=float(stored.angles[name]))

@@ -163,6 +163,14 @@ def test_startup_writes_the_default_speed_and_torque_limit_and_moves_nothing(ros
     assert not [entry for entry in ros.startup_log if entry[0] == 'sync_write' or entry[1:3] == (1, 30)]
 
 
+def test_startup_finds_no_board_table_at_38400_baud_and_keeps_the_launch_angles(ros):
+    # The simulated board answers nothing at ID 200, as one with the stock bridge firmware.
+    assert [entry for entry in ros.startup_log if entry[0] == 'ping'] == [('ping', 200, 38400)]
+    assert Ax12.portHandler.getBaudRate() == 1_000_000
+    gripper = ros.node.gripper
+    assert (gripper.Finger1theta_min, gripper.Finger2theta_max) == (86.6, 211.4)
+
+
 def test_open_and_close_send_one_sync_write_each_within_golems_timeout(ros, bus):
     for name, goals in (('open', OPEN), ('close', CLOSED)):
         bus.log.clear()

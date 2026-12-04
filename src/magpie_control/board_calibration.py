@@ -85,6 +85,18 @@ class BoardCalibration:
                    label=label.decode('ascii', 'replace'))
 
 
+def angle_differences(stored: dict, given: dict, tolerance: float) -> dict:
+    """{name: (stored, given)} for each finger angle that differs by more than tolerance degrees."""
+    return {n: (stored[n], given[n]) for n in ANGLE_NAMES if abs(stored[n] - given[n]) > tolerance}
+
+
+def fingers_exchanged(stored: dict, given: dict, tolerance: float) -> bool:
+    """True when given assigns to each finger the angles stored for the other finger."""
+    other = {n.replace('finger1', 'finger2') if n.startswith('finger1') else n.replace('finger2', 'finger1'): v
+             for n, v in given.items()}
+    return not angle_differences(stored, other, tolerance)
+
+
 def _check(packet_handler, result, error, what):
     if result != COMM_SUCCESS:
         raise BoardCalibrationError(f'{what}: {packet_handler.getTxRxResult(result)}')

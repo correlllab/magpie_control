@@ -36,6 +36,14 @@ class FakeSerial:
 class FakePort:
     def __init__(self):
         self.ser = FakeSerial()
+        self.baudrate = 1_000_000
+
+    def getBaudRate(self):
+        return self.baudrate
+
+    def setBaudRate(self, baudrate):
+        self.baudrate = baudrate
+        return True
 
 
 class FakePacketHandler:
@@ -90,6 +98,14 @@ class FakePacketHandler:
         if dxl_id in self.short_ids:
             data = data[:-1]
         return data, COMM_SUCCESS, self.alarm.get(dxl_id, 0)
+
+    def ping(self, port, dxl_id):
+        """The servos answer at 1 Mbps. Nothing answers at another rate or ID, as on a board with
+        the stock bridge firmware, which has no calibration table at ID 200."""
+        self.log.append(('ping', dxl_id, port.getBaudRate()))
+        if dxl_id in self.tables and dxl_id not in self.timeout_ids and port.getBaudRate() == 1_000_000:
+            return 12, COMM_SUCCESS, 0
+        return 0, COMM_RX_TIMEOUT, 0
 
     def read1ByteTxRx(self, port, dxl_id, address):
         self.log.append(('read', dxl_id, address, 1))

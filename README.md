@@ -139,7 +139,11 @@ ros2 run magpie_control gripper_node
   12.8 N per finger by `Gripper.load_to_N`; the earlier default, 200, gave 3.5 N. `set_force` replaces it.
 - `state_rate_hz` (float, default: `10.0`): rate of `/gripper/state`. The node sustains `100.0`; check first that
   your subscribers keep up (Python subscribers spinning a `MultiThreadedExecutor` fell behind a 100 Hz topic).
-- `calibration_from_board` (bool, default: `false`): at startup, take the six finger angles from the table stored on the OpenRB-150 and set the `finger*theta_*` parameters to them (see "Gripper calibration stored on the OpenRB-150").
+- `calibration_from_board` (bool, default: `true`): at startup, read the six finger angles stored on the OpenRB-150.
+  Stored angles take priority over the `finger*theta_*` parameters, which are then set to them; without a stored
+  table, as with the stock bridge firmware, the parameters are used (see "Gripper calibration stored on the OpenRB-150").
+- `calibration_tolerance_deg` (float, default: `0.5`): stored and launch angles that differ by more than this are
+  logged as an error.
 - `board_calibration_id` (int, default: `200`): Dynamixel ID of that table at 38,400 baud.
 
 Example startup with parameters:
@@ -334,7 +338,8 @@ python -m magpie_control.dxl_setup calibration --port /dev/ttyACM0 --label "h12 
 
 Without `--set` the command prints the stored table. A `--set` with fewer names changes only those angles, and `--erase` clears the table.
 
-3. Start the node with `-p calibration_from_board:=true`. At startup it reads the table, uses the stored angles in place of the `finger*theta_*` parameters and sets those parameters to them. When the board stores no table, or runs the stock sketch, the node keeps the parameters and logs a warning. The angles in use are read on request:
+3. Start the node as before, with or without the `finger*theta_*` parameters. At startup it reads the table, uses the stored angles in place of the parameters and sets the parameters to them. When the board stores no table, or runs the stock sketch, the node uses the parameters and logs this at info level; with the stock sketch nothing answers at ID 200, and the node waits for the Dynamixel SDK's packet timeout first. `-p calibration_from_board:=false` skips the read.
+When the launch file sets the angles as well, the node compares the two. Each angle that differs by more than `calibration_tolerance_deg` is named in one error message, which also says when the launch file gives each finger the other finger's angles. A launch file that names another gripper's port or angles, a swap, gives this error. The node then uses the stored angles. The angles in use are read on request:
 
 ```bash
 ros2 param get /gripper_node finger1theta_min
