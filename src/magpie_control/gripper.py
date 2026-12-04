@@ -248,9 +248,12 @@ class Gripper:
         self.Finger1.set_goal_position(0)
         self.Finger2.set_goal_position(1023)
 
-    def _reset_parameters_common(self):
-        """Reset gripper parameters and force state, without moving the fingers."""
-        self.apply_to_fingers('set_torque_limit', self.default_parameters['torque'], finger='both', noarg=False)
+    def _reset_parameters_common(self, torque=None):
+        """Reset gripper parameters and force state, without moving the fingers.
+
+        torque: torque limit to write; None writes the default."""
+        torque = self.default_parameters['torque'] if torque is None else torque
+        self.apply_to_fingers('set_torque_limit', torque, finger='both', noarg=False)
         self.apply_to_fingers('set_moving_speed', self.default_parameters['speed'], finger='both', noarg=False)
         self.apply_to_fingers('set_cw_compliance_margin', self.default_parameters['compliance_margin'], finger='both', noarg=False)
         self.apply_to_fingers('set_ccw_compliance_margin', self.default_parameters['compliance_margin'], finger='both', noarg=False)
@@ -266,16 +269,19 @@ class Gripper:
     def reset_parameters(self):
         """Reset gripper parameters and open the gripper."""
         self._reset_parameters_common()
+        self.torque = self.default_parameters['torque']
         self.open_gripper()
         time.sleep(0.0025)
 
     def reset_overload(self):
         """Reset gripper parameters without opening the gripper.
 
-        Same parameter/force reset as reset_parameters(), but leaves the
-        fingers where they are (used to clear an overload without releasing
-        whatever the gripper is holding)."""
-        self._reset_parameters_common()
+        Same parameter/force reset as reset_parameters(), except that the
+        torque limit goes back to the last one set for both fingers with
+        set_torque() or set_force(), and the fingers stay where they are
+        (used to clear an overload without releasing whatever the gripper
+        is holding)."""
+        self._reset_parameters_common(torque=self.torque)
         time.sleep(0.0025)
 
     def zero_eflesh_sensors(self):
@@ -292,15 +298,13 @@ class Gripper:
     def open_gripper(self):
         open1 = int((self.Finger1theta_min+4)*1023/300)
         open2 = int((self.Finger2theta_max-4)*1023/300)
-        self.Finger1.set_goal_position(open1)
-        self.Finger2.set_goal_position(open2)
+        self.command_positions(left=open1, right=open2)  # both goals in one SYNC_WRITE packet
         time.sleep( 0.005 ) # 5ms
 
     def close_gripper(self):
         close1 = int((self.Finger1theta_max-4)*1023/300)
         close2 = int((self.Finger2theta_min+4)*1023/300)
-        self.Finger1.set_goal_position(close1)
-        self.Finger2.set_goal_position(close2)
+        self.command_positions(left=close1, right=close2)  # both goals in one SYNC_WRITE packet
         time.sleep( 0.005 ) # 5ms
 
     def reset_and_close_gripper(self, force_limit=2, record=False):
@@ -459,33 +463,56 @@ class Gripper:
     def set_goal_aperture( self, aperture, finger='both', debug=False, record_load=True, disable_wait = False ):
         '''
         @param aperture goal gripper width in mm
+        With record_load=False the goals go out in one SYNC_WRITE packet (command_aperture()).
+        Unless disable_wait is set, the call then reads both servos until the fingers stop at
+        their goals or against an object (wait_until_stopped()), for no longer than the fixed
+        wait of earlier versions, 2 * self.delay per servo unit of travel.
+        @return with record_load=False and a wait, the last read_state(); else as before
         '''
         # clamp aperture to 0-106mm
         aperture = min(106, aperture)
         aperture = max(0, aperture)
-        aperture = (aperture / 2.0) if finger=='both' else aperture
-        # if both, just calculates delta_ticks for right finger (ugly code).
-        delta_ticks = self.theta_to_position(
-            self.aperture_to_theta(aperture),
-            finger=finger
-        )
-        delta_ticks = np.abs(delta_ticks - self.get_position(finger='right' if finger=='both' else finger))
-        # each tick (0.29 deg) at speed 100 (~11 rpm) takes 4.4ms to actuate + 1ms buffer
-        wait_time = delta_ticks * self.delay * 2.0 # fat buffer for now
-        if debug:
-            print(f"delta_ticks: {delta_ticks}, wait_time: {wait_time}")
         if record_load:
+            aperture = (aperture / 2.0) if finger=='both' else aperture
             return self.set_goal_aperture_record_load(aperture, finger=finger, debug=debug)
-        theta = self.aperture_to_theta(aperture)
-        if finger=='both':
-            self.Finger1.set_goal_position(self.theta_to_position(theta, finger='left', debug=debug))
-            self.Finger2.set_goal_position(self.theta_to_position(theta, finger='right', debug=debug))
-        elif finger=='left':
-            self.Finger1.set_goal_position(self.theta_to_position(theta, finger='left', debug=debug))
-        elif finger=='right':
-            self.Finger2.set_goal_position(self.theta_to_position(theta, finger='right', debug=debug))
-        if not disable_wait:
-            time.sleep(wait_time)
+        goals = self.command_aperture(aperture, finger=finger)
+        if disable_wait:
+            return None
+        return self.wait_until_stopped(goals, seconds_per_unit=self.delay * 2.0, debug=debug)
+
+    def wait_until_stopped(self, goals, seconds_per_unit=0.011, tolerance=2, still_s=0.1, debug=False):
+        '''
+        @param goals: {servo id: goal position}, as command_positions() returns
+        @param seconds_per_unit: time allowed per servo unit between the first reading and the goal
+        Reads both servos (read_state()) until each finger with a goal is within tolerance servo
+        units of it, or no such finger has moved more than tolerance for still_s seconds (stopped
+        against an object, or torque off after an overload), or the allowed time has passed.
+        @return the last read_state()
+        '''
+        fingers = {self.Finger1.id: 'position_left', self.Finger2.id: 'position_right'}
+        state = self.read_state()
+        start = {i: state[fingers[i]] for i in goals}
+        now = time.perf_counter()
+        deadline = now + seconds_per_unit * max([abs(goals[i] - start[i]) for i in goals] + [0])
+        anchor, anchor_t = start, now
+        while True:
+            position = {i: state[fingers[i]] for i in goals}
+            if all(abs(position[i] - goals[i]) <= tolerance for i in goals):
+                reason = 'at goal'
+                break
+            if any(abs(position[i] - anchor[i]) > tolerance for i in goals):
+                anchor, anchor_t = position, now
+            elif now - anchor_t >= still_s:
+                reason = 'stopped'
+                break
+            if now >= deadline:
+                reason = 'time limit'
+                break
+            state = self.read_state()
+            now = time.perf_counter()
+        if debug:
+            print(f'wait_until_stopped: {reason}, goals {goals}, positions {position}')
+        return state
 
     # return aperture, but with math.cos
     def theta_to_aperture(self, theta):
@@ -550,6 +577,8 @@ class Gripper:
 
     def set_torque(self, torqueLimit, finger='both'):
         self.apply_to_fingers('set_torque_limit', torqueLimit, finger=finger, noarg=False)
+        if finger == 'both':
+            self.torque = int(torqueLimit)  # restored by reset_overload()
 
     def set_speed(self, speedLimit, finger='both'):
         self.apply_to_fingers('set_moving_speed', speedLimit, finger=finger, noarg=False)
@@ -616,6 +645,93 @@ class Gripper:
                 self.apply_to_fingers('get_cw_compliance_slope', None, finger=finger, noarg=True),
                 self.apply_to_fingers('get_ccw_compliance_slope', None, finger=finger, noarg=True)
         ]
+
+    # Streaming interface: two block reads per state, one SYNC_WRITE per command,
+    # no sleeps. The blocking methods above are unchanged.
+    def read_state(self):
+        '''
+        @return dict with both fingers' state from two bus transactions (one per servo)
+        Apertures (mm) and forces (N) use the same conversions as get_aperture()
+        and get_force(); 'force' is the mean of the two fingers, as gripper_node
+        publishes it. Raises Ax12CommError when a servo does not answer; a servo
+        alarm is reported in hw_error_left/right.
+        '''
+        left, right = self.Finger1.read_state(), self.Finger2.read_state()
+        aperture_left = self.theta_to_aperture(self.position_to_theta(left.position, finger='left'))
+        aperture_right = self.theta_to_aperture(self.position_to_theta(right.position, finger='right'))
+        force_left = self.load_to_N(left.load_raw)
+        force_right = self.load_to_N(right.load_raw)
+        return {
+            'aperture': aperture_left + aperture_right,
+            'aperture_left': aperture_left,
+            'aperture_right': aperture_right,
+            'force': (force_left + force_right) / 2.0,
+            'force_left': force_left,
+            'force_right': force_right,
+            'position_left': left.position,
+            'position_right': right.position,
+            'load_raw_left': left.load_raw,
+            'load_raw_right': right.load_raw,
+            'speed_raw_left': left.speed_raw,
+            'speed_raw_right': right.speed_raw,
+            'temperature_left': left.temperature,
+            'temperature_right': right.temperature,
+            'voltage_left': left.voltage,
+            'voltage_right': right.voltage,
+            'moving': left.moving or right.moving,
+            'hw_error_left': left.hw_error,
+            'hw_error_right': right.hw_error,
+            't_start_ns': left.t_start_ns,
+            't_end_ns': right.t_end_ns,
+            'skew_ns': right.t_start_ns - left.t_start_ns,
+        }
+
+    def goal_position_limits(self, finger='left'):
+        '''
+        @return (lowest, highest) goal position in servo units for one finger,
+        from its calibrated angle range Finger*theta_min/max
+        '''
+        if finger == 'left':
+            theta_min, theta_max = self.Finger1theta_min, self.Finger1theta_max
+        else:
+            theta_min, theta_max = self.Finger2theta_min, self.Finger2theta_max
+        lowest = max(0, math.ceil(theta_min * 1023 / 300))
+        highest = min(1023, math.floor(theta_max * 1023 / 300))
+        return lowest, highest
+
+    def command_positions(self, left=None, right=None):
+        '''
+        @param left, right: goal positions in servo units; None leaves that finger's goal unchanged
+        Sends one SYNC_WRITE packet and returns at once: no reads, no waiting.
+        Each goal is clamped to its finger's calibrated range.
+        @return dict {servo id: goal position sent}
+        '''
+        goals = {}
+        for finger, motor, position in (('left', self.Finger1, left), ('right', self.Finger2, right)):
+            if position is None:
+                continue
+            lowest, highest = self.goal_position_limits(finger)
+            goals[motor.id] = min(highest, max(lowest, int(round(position))))
+        Ax12.sync_write_goal_positions(goals)
+        return goals
+
+    def command_aperture(self, aperture, finger='both'):
+        '''
+        @param aperture: goal width in mm, with the same meaning as in set_goal_aperture():
+        the distance between the fingers for 'both' (split evenly), or one finger's
+        distance from the centre line for 'left' or 'right'.
+        Non-blocking: one SYNC_WRITE packet, no reads, no waiting.
+        @return dict {servo id: goal position sent}
+        '''
+        aperture = min(106, max(0, aperture))
+        aperture = (aperture / 2.0) if finger == 'both' else aperture
+        with np.errstate(invalid='ignore'):
+            theta = self.aperture_to_theta(aperture)
+        if not math.isfinite(theta):
+            raise ValueError(f'aperture {aperture} mm per finger is outside the linkage range')
+        left = self.theta_to_position(theta, finger='left') if finger in ('both', 'left') else None
+        right = self.theta_to_position(theta, finger='right') if finger in ('both', 'right') else None
+        return self.command_positions(left=left, right=right)
 
     def poke(self, direction: str, speed, aperture, debug=False):
         '''

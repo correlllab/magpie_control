@@ -1,0 +1,32 @@
+phase8 starts 12:52:44
+=== 12:52:44 node branch 
+idle: 200 state messages in 19.90 s, 10.00 Hz
+wrote /home/user/magpie_bw/results/ros_final_default.json.gz
+ros_check exit 0
+[INFO] [1796327564.737537387] [gripper_node]: Gripper initialized successfully
+[INFO] [1796327564.744528259] [gripper_node]: Gripper Node initialized, state at 10 Hz
+Eflesh sensors not initialized
+=== 12:53:43 node branch -p state_rate_hz:=100.0
+idle: 3004 state messages in 30.03 s, 100.00 Hz
+service {'target_mm': 55.0, 'round_trip_us': 1669209, 'actual_mm': 54.5465, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 148684, 'actual_mm': 60.6191, 'success': True}
+service {'target_mm': 55.0, 'round_trip_us': 127137, 'actual_mm': 54.3249, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 148143, 'actual_mm': 60.6191, 'success': True}
+service {'target_mm': 55.0, 'round_trip_us': 125701, 'actual_mm': 54.7655, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 148745, 'actual_mm': 60.6191, 'success': True}
+service {'target_mm': 55.0, 'round_trip_us': 127849, 'actual_mm': 54.7655, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 151473, 'actual_mm': 60.8325, 'success': True}
+service {'target_mm': 55.0, 'round_trip_us': 127706, 'actual_mm': 54.7655, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 151806, 'actual_mm': 60.6191, 'success': True}
+wrote /home/user/magpie_bw/results/ros_final_100hz.json.gz
+ros_check exit 0
+[INFO] [1796327624.109978127] [gripper_node]: Gripper initialized successfully
+[INFO] [1796327624.116983065] [gripper_node]: Gripper Node initialized, state at 100 Hz
+rclpy._rclpy_pybind11.RCLError: failed to initialize wait set: the given context is not valid, either rcl_init() was not called or rcl_shutdown() was called., at ./src/rcl/wait.c:130
+Eflesh sensors not initialized
+Succeeded to open the port
+Succeeded to change the baudrate
+id 1 position 294 torque_enable 0 return_delay 0
+id 2 position 716 torque_enable 0 return_delay 0
+Successfully closed port
+phase8 done 12:55:01

@@ -1,0 +1,68 @@
+=== 17:56:44 node with the stored angles as launch parameters
+  finger1theta_min: Double value is: 86.6
+  finger1theta_90: Double value is: 148.4
+  finger1theta_max: Double value is: 168.3
+  finger2theta_min: Double value is: 129.4
+  finger2theta_90: Double value is: 145.2
+  finger2theta_max: Double value is: 211.4
+{
+ "calls": {
+  "set_position": {
+   "n": 3,
+   "median_ms": 407.0606150198728,
+   "max_ms": 418.9891868736595,
+   "failed": 0
+  },
+  "set_force": {
+   "n": 1,
+   "median_ms": 4.314119927585125,
+   "max_ms": 4.314119927585125,
+   "failed": 0
+  },
+  "close": {
+   "n": 26,
+   "median_ms": 6.747356150299311,
+   "max_ms": 7.214251905679703,
+   "failed": 0
+  },
+  "reset_overload": {
+   "n": 25,
+   "median_ms": 15.885114902630448,
+   "max_ms": 18.12143297865987,
+   "failed": 0
+  }
+ },
+ "hold_calls_over_0_15_s": 0,
+ "set_position": [
+  [
+   106.0,
+   106.06,
+   57.1
+  ],
+  [
+   50.0,
+   50.34,
+   407.1
+  ],
+  [
+   106.0,
+   105.84,
+   419.0
+  ]
+ ],
+ "state_messages": 78,
+ "state_rate_hz": 9.277680282097947
+}
+terminate called without an active exception
+/home/user/magpie_bw/runs_phase12.sh: line 51: 469360 Aborted                 (core dumped) python3 $B/golem_sequence.py --ticks 25 --out $R/golem_sequence_p12.json
+[INFO] [1796345805.233246202] [gripper_node]: Finger angles of the launch parameters agree with the board within 0.5 deg
+[INFO] [1796345805.234136334] [gripper_node]: Finger angles from the board, label 'wxie-pc': finger1theta_min=86.60, finger1theta_90=148.40, finger1theta_max=168.30, finger2theta_min=129.40, finger2theta_90=145.20, finger2theta_max=211.40
+[INFO] [1796345805.234417114] [gripper_node]: Gripper initialized successfully
+[INFO] [1796345805.242197747] [gripper_node]: Gripper Node initialized, state at 10 Hz
+Eflesh sensors not initialized
+Succeeded to open the port
+Succeeded to change the baudrate
+id 1 position 308 torque_enable 0 torque_limit 1023
+id 2 position 707 torque_enable 0 torque_limit 1023
+Successfully closed port
+=== 17:57:09 phase12 golem done

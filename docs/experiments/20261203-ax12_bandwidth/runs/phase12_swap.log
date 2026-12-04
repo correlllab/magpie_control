@@ -1,0 +1,19 @@
+=== 17:57:23 node with the H1-2 left gripper's launch angles
+  finger1theta_min: Double value is: 86.6
+  finger1theta_90: Double value is: 148.4
+  finger1theta_max: Double value is: 168.3
+  finger2theta_min: Double value is: 129.4
+  finger2theta_90: Double value is: 145.2
+  finger2theta_max: Double value is: 211.4
+[ERROR] [1796345844.433361072] [gripper_node]: Finger angles of the launch parameters and of the board (label 'wxie-pc') differ by more than 0.5 deg: finger1theta_min 86.60 on the board, 87.98 in the parameters; finger1theta_90 148.40 on the board, 144.37 in the parameters; finger1theta_max 168.30 on the board, 170.97 in the parameters; finger2theta_min 129.40 on the board, 136.01 in the parameters; finger2theta_90 145.20 on the board, 162.91 in the parameters. The node uses the angles of the board. A launch file that names another gripper's port or angles gives this error.
+[INFO] [1796345844.434340696] [gripper_node]: Finger angles from the board, label 'wxie-pc': finger1theta_min=86.60, finger1theta_90=148.40, finger1theta_max=168.30, finger2theta_min=129.40, finger2theta_90=145.20, finger2theta_max=211.40
+[INFO] [1796345844.434623616] [gripper_node]: Gripper initialized successfully
+[INFO] [1796345844.442318342] [gripper_node]: Gripper Node initialized, state at 10 Hz
+rclpy._rclpy_pybind11.RCLError: failed to initialize wait set: the given context is not valid, either rcl_init() was not called or rcl_shutdown() was called., at ./src/rcl/wait.c:130
+Eflesh sensors not initialized
+Succeeded to open the port
+Succeeded to change the baudrate
+id 1 position 308 torque_enable 0 torque_limit 1023
+id 2 position 709 torque_enable 0 torque_limit 1023
+Successfully closed port
+=== 17:57:38 phase12 swap done

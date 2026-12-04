@@ -1,0 +1,939 @@
+#!/usr/bin/env python3
+"""Build 20261203-ax12_control_bandwidth.html: bus timing and control bandwidth of the MAGPIE gripper's AX-12 servos,
+from the runs in data/ (ax12_bench.py and ros_check.py on wxie-pc, 2026-12-03; numbers by analysis.py).
+
+    python3 docs/experiments/20261203-ax12_bandwidth/build_page.py
+
+Needs numpy and matplotlib. The page style and the LaTeX renderer are the hand repository's scripts/docs/retro_style.py
+and texsvg.py (HAND_DOCS, default ~/Programs/hand/scripts/docs); formulas already in texsvg_cache.json need no TeX.
+"""
+from __future__ import annotations
+
+import atexit
+import base64
+import html
+import io
+import math
+import os
+import re
+import sys
+from pathlib import Path
+
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import analysis as A  # noqa: E402
+
+HAND_DOCS = Path(os.environ.get('HAND_DOCS', Path.home() / 'Programs/hand/scripts/docs'))
+sys.path.insert(0, str(HAND_DOCS))
+import retro_style  # noqa: E402
+import texsvg  # noqa: E402
+
+OUT = HERE / '20261203-ax12_control_bandwidth.html'
+TEMPLATE = HERE / 'page.template.html'
+TEX_CACHE = HERE / 'texsvg_cache.json'
+TEX_RE = re.compile(r"\\\[(.+?)\\\]|\\\((.+?)\\\)", re.S)
+TITLE = "Bus timing and control bandwidth of the MAGPIE gripper's AX-12 servos"
+DATE = '2026-12-03'
+REPO = 'https://github.com/correlllab/magpie_control'
+
+# Figure colours (dataviz reference palette, light mode): categorical slots in order, and blue ramp steps for
+# ordered series (checked with validate_palette.js; ordinal ramps start no lighter than step 250).
+CAT = ['#257de0', '#f47230', '#00b894', '#f2a600']
+RAMP5 = ['#84b9f3', '#519ced', '#257de0', '#1b64be', '#0f4a96']
+RAMP4 = ['#84b9f3', '#338ced', '#1b64be', '#0e3d7e']
+INK, INK2, GRID = '#191919', '#666666', '#e7e7e7'
+
+plt.rcParams.update({
+    'font.family': 'serif', 'font.serif': ['Times New Roman', 'TeX Gyre Termes', 'Nimbus Roman', 'DejaVu Serif'],
+    'mathtext.fontset': 'stix', 'font.size': 10, 'axes.titlesize': 10, 'axes.labelsize': 10,
+    'axes.edgecolor': INK, 'axes.labelcolor': INK, 'axes.linewidth': 0.8, 'xtick.color': INK, 'ytick.color': INK,
+    'axes.grid': True, 'grid.color': GRID, 'grid.linewidth': 0.6, 'axes.spines.top': False,
+    'axes.spines.right': False, 'legend.frameon': False, 'legend.fontsize': 9, 'figure.dpi': 150,
+    'savefig.dpi': 150, 'lines.linewidth': 1.5,
+})
+
+
+# ------------------------------------------------------------------ helpers
+
+def esc(s):
+    return html.escape(str(s), quote=False)
+
+
+def code(s):
+    return f'<code>{esc(s)}</code>'
+
+
+def and_join(items):
+    items = [str(x) for x in items]
+    return items[0] if len(items) == 1 else ', '.join(items[:-1]) + ' and ' + items[-1]
+
+
+def f1(v):
+    return f'{v:.1f}'
+
+
+def f2(v):
+    return f'{v:.2f}'
+
+
+def table(head, rows, num=(), caption=None):
+    th = ''.join(f'<th{" class=n" if i in num else ""}>{h}</th>' for i, h in enumerate(head))
+    tr = ''.join('<tr>' + ''.join(f'<td{" class=n" if i in num else ""}>{c}</td>' for i, c in enumerate(r)) + '</tr>'
+                 for r in rows)
+    cap = f'<caption>{caption}</caption>' if caption else ''
+    return f'<div class="tw"><table>{cap}<thead><tr>{th}</tr></thead><tbody>{tr}</tbody></table></div>'
+
+
+def png(fig):
+    buf = io.BytesIO()
+    fig.savefig(buf, format='png', bbox_inches='tight', facecolor='white')
+    plt.close(fig)
+    return 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
+
+
+def figure(uri, alt, caption):
+    return f'<figure><img src="{uri}" alt="{esc(alt)}"><figcaption>{caption}</figcaption></figure>'
+
+
+def render_tex(text):
+    items = [((m.group(1) if m.group(1) is not None else m.group(2)).strip(), m.group(1) is not None)
+             for m in TEX_RE.finditer(text)]
+    if not items:
+        return text
+    svgs = iter(texsvg.render(items, cache_path=TEX_CACHE))
+    return TEX_RE.sub(lambda m: next(svgs), text)
+
+
+def state_key(d):
+    """The two-servo state entry of a bus run (named snapshot_two_servos in the first read-only runs)."""
+    return d['state_two_servos'] if 'state_two_servos' in d else d['snapshot_two_servos']
+
+
+def label_end(ax, x, y, text, color=INK, dx=4, **kw):
+    ax.annotate(text, (x, y), xytext=(dx, 0), textcoords='offset points', va='center', fontsize=9, color=color, **kw)
+
+
+# ------------------------------------------------------------------ figures
+
+def fig_bus(b):
+    fig, ax = plt.subplots(figsize=(6.4, 3.0))
+    for rdt, color in zip(A.RDTS, RAMP4[::-1]):
+        s = np.sort(state_key(b['readonly'][rdt])['samples_ms'])
+        y = np.arange(1, len(s) + 1) / len(s)
+        ax.step(s, y, where='post', color=color, label=f'{2 * rdt} µs (register {rdt})')
+        i = int(0.25 * len(s))
+        label_end(ax, s[i], y[i], f'{2 * rdt} µs', color=INK, dx=-38 if rdt == 0 else 4)
+    ax.set_xlim(0, 4.5)
+    ax.set_ylim(0, 1.02)
+    ax.set_xlabel('Two-servo state read latency (ms)')
+    ax.set_ylabel('Cumulative fraction of reads')
+    ax.legend(title='Return delay', loc='upper left')
+    return png(fig)
+
+
+# ------------------------------------------------------------------ sections
+
+def lede(c, loops, tab, rm, a_x, b_x):
+    hold = next(r for r in loops if r['name'] == 'loop_branch_hold_rdt0_100hz_600s')
+    br250, br0 = c[('branch', 250)], c[('branch', 0)]
+    assert hold['missed'] == 0 and hold['errors'] == 0
+    return (
+        f"A 100 Hz loop that read both servos of the MAGPIE gripper and wrote both goals ran for 10 minutes "
+        f"without a missed period or a failed transaction. The new {code('read_state')} reads both AX-12 servos "
+        f"in {br250['read_state']['median']:.1f} ms, or {br0['read_state']['median']:.1f} ms at return delay 0, "
+        f"and one SYNC_WRITE sends both goals in {br250['command_aperture_1mm']['median']:.2f} ms. Through ROS a "
+        f"5 mm {code('set_position')} call took {rm['service']['median_ms']:.0f} ms, about 7 calls a second, "
+        f"because the service sleeps 11 ms per servo tick of travel. Once moving, a finger's crank turned "
+        f"{tab[(100, 200, 30.0)]['slew_deg_s'] * 0.01:.2f}° per 10 ms at speed 100 and torque limit 200 and "
+        f"{tab[(0, 1023, 30.0)]['slew_deg_s'] * 0.01:.1f}° at torque limit 1023. A 5 mm aperture sine was followed "
+        f"with a gain above 0.71 up to {a_x:.1f} Hz at those limits and up to {b_x:.1f} Hz at torque limit "
+        f"1023. The node's services and topics keep their names and types, and GOLEM's sequence of service calls "
+        f"ran on the gripper without a failure. Its state stays at 10 Hz by default, and a new topic streams "
+        f"aperture goals.")
+
+
+def terms():
+    items = [
+        ('AX-12', "the ROBOTIS Dynamixel AX-12A servo, two per gripper (ids 1, left finger, and 2, right). "
+                  "Protocol 1.0 on a half-duplex TTL bus at 1 Mbit/s. An OpenRB-150 board with its stock "
+                  "USB-to-Dynamixel firmware bridges USB 2.0 full speed to the bus."),
+        ('Return delay', "register 5 of each servo, the wait between the end of an instruction packet and the "
+                         "start of the servo's status packet, in units of 2 µs. Factory value 250 (500 µs). "
+                         "It is stored in EEPROM and survives power cycles."),
+        ('Transaction latency', "wall time from the start of a dynamixel-sdk call to its return, measured with "
+                                f"{code('time.perf_counter_ns')} on wxie-pc (Ubuntu 22.04, kernel 6.8, Python 3.10, "
+                                "dynamixel-sdk 3.7.31). Reported as the median and p99 (99th percentile, nearest rank) "
+                                "of n calls made back to back."),
+        ('State read', f"{code('Ax12.read_state')}: one READ of the 11 bytes at addresses 36 to 46 of one servo "
+                       "(present position, speed, load, voltage, temperature, registered and moving flags). "
+                       "A two-servo state read is one state read per servo."),
+        ('SYNC_WRITE', "one broadcast instruction packet that sets the goal positions of both servos. The servos "
+                       "send no status packet, so the call returns when the packet is written to the port."),
+        ('Acknowledged write', "a WRITE to one servo, which answers with a status packet."),
+        ('Cycle', "a two-servo state read followed by one SYNC_WRITE."),
+        ('Fixed-rate loop', "cycles started on a monotonic deadline every 1/f s. A period whose deadline passes "
+                            "before the previous cycle ends is missed and skipped. The achieved rate is the "
+                            "number of cycles over the run time. The CPU fraction is the process CPU time "
+                            f"({code('time.process_time')}) over the wall time, in cores."),
+        ('Servo position q', "0 to 1023 ticks over 300°: one tick is 0.293°."),
+        ('Crank angle θ', r"the angle of a finger's crank from the parallel pose, in degrees, positive when the "
+                          r"finger opens: \(\theta_\mathrm{L} = \theta_{\mathrm{L},90} - \tfrac{300}{1023}\,q_\mathrm{L}\) "
+                          r"and \(\theta_\mathrm{R} = \tfrac{300}{1023}\,q_\mathrm{R} - \theta_{\mathrm{R},90}\). The "
+                          r"calibration angles of this gripper are \(\theta_{\mathrm{L},90} = 148.4^\circ\) and "
+                          r"\(\theta_{\mathrm{R},90} = 145.2^\circ\)."),
+        ('Aperture a', r"the distance between the pads in mm, from the kinematic model in "
+                       f"{code('gripper.py')}: " + r"\[a = \sum_{i \in \{\mathrm{L},\mathrm{R}\}} "
+                       r"\left(45\sin\theta_i + 13.68\right)\ \mathrm{mm}.\]" + " Near 60 mm one tick of one "
+                       "servo moves the aperture by about 0.21 mm."),
+        ('Torque limit', "register 34, 0 to 1023: the fraction of the maximum torque that the motor may apply. "
+                         "By the AX-12A manual the stall torque is 1.5 N·m at 12 V. The node's default was 200 until "
+                         "commit 7eb04f3 and is 600 since."),
+        ('Moving speed', "register 32: one unit is 0.111 rpm (0.666 °/s); 0 removes the limit. The node's "
+                         "default is 100 (66.6 °/s)."),
+        ('Step response metrics', "a step is a change of both goals by one SYNC_WRITE. It is sampled by "
+                                  "back-to-back state reads, one sample of both servos every 1.0 to 2.0 ms (median "
+                                  "1.4 ms). The dead time is the time of the first sample at least 2 ticks (0.59°) "
+                                  "from the start. The displacement d(t) is the crank angle moved toward the goal "
+                                  "t ms after the write. \\(t_{90}\\) is the time to 90 % of the step. The slew "
+                                  "speed is the mean angular speed between 20 % and 80 % of a step of 10° or more. "
+                                  "The final error is the distance from the goal at the end of the sampling, in "
+                                  "ticks."),
+        ('Overload alarm', "bit 5 (0x20) of a status packet's error byte. The AX-12A manual defines it as the "
+                           "load exceeding what the torque limit can control. Register 18 (alarm shutdown) is 36 "
+                           "on these servos, so an overload or overheating alarm turns the torque off."),
+        ('Sine tracking', r"the aperture command \(a_c(t) = c + A\sin 2\pi f t\) is sent at 100 Hz. The measured "
+                          r"aperture is fitted by least squares with \(c' + \alpha\sin 2\pi f t + \beta\cos 2\pi f t\) "
+                          r"after the first period. The gain is \(G = \sqrt{\alpha^2+\beta^2}/A\), the phase "
+                          r"\(\varphi = \operatorname{atan2}(\beta, \alpha)\) in degrees (negative is a lag) and the "
+                          r"delay \(\tau = -\varphi/(360 f)\)."),
+    ]
+    return '<dl>' + ''.join(f'<dt>{k}</dt><dd>{v}</dd>' for k, v in items) + '</dl>'
+
+
+def changes():
+    rows = [
+        (code('Ax12.read_state()'), code('ax12.py'), 'one READ, 11 bytes',
+         'present position, speed, load, voltage, temperature and moving flag of one servo, with timestamps'),
+        (code('Ax12.sync_write_goal_positions(goals)'), code('ax12.py'), 'one SYNC_WRITE, no reply',
+         'goal positions of several servos'),
+        (code('Gripper.read_state()'), code('gripper.py'), 'two READ',
+         f'aperture and force with the conversions of {code("get_aperture")} and {code("get_force")}, '
+         'per finger and raw registers'),
+        (code('Gripper.command_aperture(mm)'), code('gripper.py'), 'one SYNC_WRITE',
+         'clamps to 0 to 106 mm and to the calibrated finger range, returns without waiting'),
+        (code('Gripper.command_positions(left, right)'), code('gripper.py'), 'one SYNC_WRITE',
+         'the same for servo positions'),
+        (code('gripper/command_aperture'), code('gripper_node.py'), 'one SYNC_WRITE per message',
+         f'new topic, {code("std_msgs/Float64")} in mm; each value is sent on arrival'),
+        (code('state_rate_hz'), code('gripper_node.py'), '',
+         'new parameter, the rate of the state timer; default 10 Hz, the rate before'),
+        (code('dxl_setup timing'), code('dxl_setup.py'), '',
+         'prints and sets the return delay of each servo'),
+    ]
+    tab = table(['Addition', 'File', 'Bus transactions', 'Purpose'], rows,
+                caption='Table 1.1. Additions in commit 37626d7 of the pull request.')
+    return (
+        f"<p>The pull request adds functions to the driver, and a topic and a parameter to the node (Table 1.1). "
+        f"The node's state callback now builds {code('gripper/state')} from one {code('read_state')} call, two "
+        f"transactions, where it made 10 reads before. Its {code('is_moving')} field is now true while either "
+        f"servo's moving flag is set; on origin/main it was always false. All callbacks of the node, the new "
+        f"one included, run one at a time on its single-threaded executor.</p>{tab}"
+        f"<p>Later commits (3c788b7, b0ed1da, 8dcef27) change existing behaviour, as the gripper's users asked. "
+        f"{code('set_goal_aperture(record_load=False)')}, which the {code('set_position')} service calls, sends "
+        f"both goals in one SYNC_WRITE. It returns when the fingers reach the goal or have stopped for 0.1 s, at "
+        f"the latest after the sleep of 11 ms per servo tick it took before. {code('open')} and {code('close')} "
+        f"send their two goals in one packet. {code('set_force')} converts newtons with "
+        f"{code('Gripper.set_force')}, so 15 N gives a torque limit of 341, where the factor of 10 gave 150. "
+        f"{code('reset_overload')} restores the limit set last, where it wrote 200. "
+        f"{code('tests/grasp_hold.py')} keeps a grasp at a set force (Section 9, item 1). Commit 7eb04f3 raises "
+        f"the node's default torque limit from 200 to 600, 12.8 N per finger by {code('Gripper.load_to_N')}. It "
+        f"also makes {code('reset_parameters')} write the node's {code('default_speed')} and "
+        f"{code('default_torque')}, and {code('reset_overload')} the node's {code('default_speed')} with the limit "
+        f"set last. {code('tests/test_gripper_node.py')} (2b73a44) starts the node over a "
+        f"simulated bus and calls its services as GOLEM does.</p>"
+        f"<p>GOLEM pins this repository as the submodule {code('core_ws/src/magpie_control')} at f215020, the "
+        f"base of this branch. Its {code('golem_bringup/launch/h12/h12_grippers.launch.py')} starts one node per "
+        f"arm under {code('/left')} and {code('/right')}, with the port and calibration parameters. Its skills "
+        f"({code('golem_skills/base.py')}) call {code('set_position')}, {code('set_force')}, {code('open')}, "
+        f"{code('close')} and {code('reset_overload')}, and read {code('position')} from {code('state')}. "
+        f"Their names, types and parameters did not change; their behaviour changed as the previous paragraph "
+        f"describes. With the default {code('state_rate_hz')} GOLEM receives the state at 10 Hz as before. "
+        f"GOLEM's sequence of calls ran against the node on wxie-pc without a failure (Section 7, Table 7.2).</p>")
+
+
+def bus_section(b):
+    r250, r0 = b['motion'][250], b['motion'][0]
+    rows = []
+    names = (('read2_position', 'Read of 2 bytes (present position)'),
+             ('read11_state', 'State read of one servo (11 bytes)'),
+             ('state_two_servos', 'Two-servo state read'),
+             ('sync_write_hold', 'SYNC_WRITE of both goals'),
+             ('write2_ack_hold', 'Acknowledged write of 2 bytes'),
+             ('cycle_state_and_sync_write', 'Cycle: two-servo state read and SYNC_WRITE'))
+    for key, label in names:
+        a, z = r250[key], r0[key]
+        rows.append((label, f"{a['median']:.2f}", f"{a['p99']:.2f}", f"{z['median']:.2f}", f"{z['p99']:.2f}",
+                     f"{a['cpu_ms']:.2f}", f"{z['cpu_ms']:.2f}"))
+    tab = table(['Transaction', '500 µs median (ms)', '500 µs p99 (ms)', '0 µs median (ms)', '0 µs p99 (ms)',
+                 '500 µs CPU (ms)', '0 µs CPU (ms)'], rows, num=(1, 2, 3, 4, 5, 6),
+                caption='Table 2.1. Transaction latency at return delay 500 µs (factory) and 0 µs, with both '
+                        'servos holding their position under torque. n = 2000 per row, 0 failed transactions. CPU '
+                        'is the process CPU time per call.')
+    ro = {rdt: state_key(b['readonly'][rdt]) for rdt in A.RDTS}
+    bl0 = b['blocking'][0]
+    fig = figure(fig_bus(b), 'Cumulative distributions of the two-servo state read latency at four return delays',
+                 'Figure 2.1. Latency of the two-servo state read at return delay register 250, 50, 5 and 0 '
+                 '(500, 100, 10 and 0 µs), servos idle, n = 2000 each.')
+    return (
+        f"<p>Lowering the return delay from 500 µs to 0 cut the median two-servo state read from "
+        f"{ro[250]['median']:.2f} ms to {ro[0]['median']:.2f} ms (Figure 2.1). The p99 fell from "
+        f"{ro[250]['p99']:.2f} to {ro[0]['p99']:.2f} ms. At 100 µs and 10 µs the median was "
+        f"{ro[50]['median']:.2f} and {ro[5]['median']:.2f} ms. All 16,000 reads of the sweep succeeded. "
+        f"The latencies fell on steps about 0.5 ms apart.</p>"
+        f"<p>Table 2.1 lists every transaction type. A SYNC_WRITE returned in {r250['sync_write_hold']['median']:.2f} "
+        f"ms and used {1e3 * r250['sync_write_hold']['cpu_ms']:.0f} µs of CPU time, because no status packet is "
+        f"awaited. A cycle took {r250['cycle_state_and_sync_write']['median']:.2f} ms at the factory delay and "
+        f"{r0['cycle_state_and_sync_write']['median']:.2f} ms at 0 µs. The SDK polls the port while it waits "
+        f"for a reply, so a read uses about as much CPU time as wall time.</p>"
+        f"<p>With a blocking serial read (timeout {bl0['timeout_s']} s) the CPU time of a two-servo state read "
+        f"fell from {r0['state_two_servos']['cpu_ms']:.2f} to {bl0['state_two_servos']['cpu_ms']:.2f} ms at "
+        f"return delay 0. Its latency rose from {r0['state_two_servos']['median']:.2f} to "
+        f"{bl0['state_two_servos']['median']:.2f} ms. The polling reads were kept in the pull request.</p>"
+        f"{tab}{fig}{idle_gap_text()}")
+
+
+def idle_gap_text():
+    rows, med = [], {}
+    for gap in (0, 200, 1000, 3000, 10000):
+        d = A.load(f'chunk_v2_r11_gap{gap}')
+        done = [r for r in d['rows'] if r['bytes'] == d['reply_len']]
+        reply = np.array([r['pieces'][-1][0] for r in done])
+        write = np.array([r['write_us'] for r in done])
+        med[gap] = (np.median(write), np.median(reply))
+        rows.append((f'{gap / 1e3:g}', f'{len(done):,}', f'{med[gap][0]:.0f}', f'{med[gap][1]:.0f}',
+                     f'{np.percentile(reply, 99):.0f}'))
+    tab = table(['Idle gap before the request (ms)', 'Reads', 'Write call, median (µs)',
+                 'State read of one servo, median (µs)', 'State read of one servo, p99 (µs)'], rows,
+                num=(0, 1, 2, 3, 4),
+                caption='Table 2.2. Latency of a state read of servo 1 after an idle gap, return delay 0, servos '
+                        'idle, with the sketch of pull request 5 on the board (chunk_probe.py). The write call '
+                        'returns when the kernel reports the USB transfer of the request done.')
+    return (
+        f"<p>The latencies of Table 2.1 were measured back to back: each call started when the one before "
+        f"returned. After an idle gap a read took longer (Table 2.2). A state read of one servo had a median of "
+        f"{med[0][1]:.0f} µs with no gap, {med[200][1]:.0f} µs after 0.2 ms and "
+        f"{min(med[g][1] for g in (1000, 3000, 10000)):.0f} to {max(med[g][1] for g in (1000, 3000, 10000)):.0f} µs "
+        f"after 1, 3 or 10 ms. Part of the difference arose "
+        f"before the request reached the board. The write call took {med[0][0]:.0f} µs back to back and "
+        f"{min(med[g][0] for g in (200, 1000, 3000, 10000)):.0f} to {max(med[g][0] for g in (200, 1000, 3000, 10000)):.0f} µs after a gap. "
+        f"A loop at 100 Hz leaves about 8 ms between cycles, so the first read of each cycle falls in the second "
+        f"group.</p>{tab}")
+
+
+def calls_section(c, loops):
+    m250, m0, b250, b0 = c[('main', 250)], c[('main', 0)], c[('branch', 250)], c[('branch', 0)]
+    rows = []
+    spec = (('legacy_state_10_reads', 'm', 'Old state callback (10 reads)'),
+            ('get_aperture', 'm', f'{code("get_aperture()")}'),
+            ('read_state', 'b', f'{code("read_state()")} (new)'),
+            ('set_goal_aperture_default_1mm', 'm', f'{code("set_goal_aperture")}, default, 1 mm'),
+            ('set_goal_aperture_default_5mm', 'm', f'{code("set_goal_aperture")}, default, 5 mm'),
+            ('set_goal_aperture_no_record_1mm', 'm', f'{code("record_load=False")} (the service), 1 mm'),
+            ('set_goal_aperture_no_record_5mm', 'm', f'{code("record_load=False")} (the service), 5 mm'),
+            ('set_goal_aperture_no_wait_1mm', 'm', f'{code("disable_wait=True")}, 1 mm'),
+            ('set_goal_aperture_no_wait_5mm', 'm', f'{code("disable_wait=True")}, 5 mm'),
+            ('command_aperture_1mm', 'b', f'{code("command_aperture()")} (new), 1 mm'),
+            ('command_aperture_5mm', 'b', f'{code("command_aperture()")} (new), 5 mm'))
+    for key, src, label in spec:
+        a, z = (m250, m0) if src == 'm' else (b250, b0)
+        rows.append((label, f"{a[key]['n']}", f"{a[key]['median']:.2f}", f"{z[key]['median']:.2f}"))
+    tab = table(['Call', 'n', '500 µs median (ms)', '0 µs median (ms)'], rows, num=(1, 2, 3),
+                caption='Table 3.1. Gripper calls on origin/main and, for the new functions, on the branch. '
+                        'Reads were made back to back. Moves alternated between 60 mm and 61 or 65 mm, at moving '
+                        'speed 100 and torque limit 200, and each started from rest.')
+    lrows = []
+    for r in loops:
+        lrows.append((esc(r['what']), f"{2 * r['rdt']} µs", f"{r['rate']}", f"{r['duration_s']:.0f}",
+                      f"{r['cycles']:,}", f"{r['missed']:,}", f"{r['errors']}", f"{r['achieved_hz']:.2f}",
+                      f"{r['cycle']['median']:.2f}", f"{r['cycle']['p99']:.2f}", f"{r['cycle']['max']:.2f}",
+                      f"{r['cpu']:.2f}"))
+    ltab = table(['Loop body', 'Return delay', 'Target (Hz)', 'Run (s)', 'Cycles', 'Missed periods', 'Failures',
+                  'Achieved (Hz)', 'Cycle median (ms)', 'Cycle p99 (ms)', 'Cycle max (ms)', 'CPU (cores)'],
+                 lrows, num=tuple(range(2, 12)),
+                 caption='Table 3.2. Fixed-rate loops. The last row also sends both goals (the positions held) '
+                         'by SYNC_WRITE every cycle.')
+    by = {r['name']: r for r in loops}
+    leg250 = by.get('loop_main_legacy_rdt250_100hz')
+    leg0 = by.get('loop_main_legacy_rdt0_100hz')
+    new250 = by.get('loop_branch_read_rdt250_100hz')
+    new0 = by.get('loop_branch_read_rdt0_100hz')
+    new200 = by.get('loop_branch_read_rdt0_200hz')
+    text = (
+        f"<p>The {code('set_position')} service calls {code('set_goal_aperture(record_load=False)')}. It writes "
+        f"both goals and then sleeps 11 ms for each tick between the old and the new goal. A 5 mm move took "
+        f"{m250['set_goal_aperture_no_record_5mm']['median']:.0f} ms, and a 1 mm move "
+        f"{m250['set_goal_aperture_no_record_1mm']['median']:.0f} ms (Table 3.1). The default "
+        f"{code('record_load=True')} steps the goal one tick at a time and took "
+        f"{m250['set_goal_aperture_default_5mm']['median']:.0f} ms for 5 mm. These waits do not depend on the "
+        f"bus: at return delay 0 the service still took {m0['set_goal_aperture_no_record_5mm']['median']:.0f} ms. "
+        f"{code('command_aperture')} sends the same goals in one SYNC_WRITE and returned in "
+        f"{b250['command_aperture_5mm']['median']:.2f} ms. Over the same moves the branch's goals equal "
+        f"{code('set_goal_aperture')}'s goals (tests in {code('tests/test_ax12_streaming.py')}).</p>")
+    if leg250 and new250:
+        text += (
+            f"<p>In a 100 Hz loop the old 10-read state ran at {leg250['achieved_hz']:.1f} Hz, with "
+            f"{leg250['missed']:,} of {leg250['scheduled']:,} periods missed (Table 3.2). The new "
+            f"{code('read_state')} ran every period at both return delays, with "
+            f"{new250['cpu']:.2f} cores at 500 µs")
+        text += f" and {new0['cpu']:.2f} at 0 µs" if new0 else ''
+        text += '.'
+        if new200:
+            text += (f" At 200 Hz and return delay 0 it missed {new200['missed']} of {new200['scheduled']:,} "
+                     f"periods and used {new200['cpu']:.2f} cores.")
+        if new0:
+            text += (f" A cycle in a loop took about 0.5 ms longer than the same call made back to back: "
+                     f"{new0['cycle']['median']:.2f} against {b0['read_state']['median']:.2f} ms at return delay 0.")
+        if leg0:
+            text += (f" At return delay 0 the old 10-read state reached {leg0['achieved_hz']:.1f} Hz at the 100 Hz "
+                     f"target.")
+        text += '</p>'
+    hold = by.get('loop_branch_hold_rdt0_100hz_600s')
+    if hold:
+        text += (f"<p>The 10-minute run read both servos and wrote both goals every period at return delay 0: "
+                 f"{hold['cycles']:,} cycles, {hold['missed']} missed periods and {hold['errors']} failed "
+                 f"transactions. Its longest cycle took {hold['cycle']['max']:.2f} ms and the p99 was "
+                 f"{hold['cycle']['p99']:.2f} ms.</p>")
+    return text + tab + ltab
+
+
+# ------------------------------------------------------------------ step response, tracking
+
+STEP_TORQUES = (100, 200, 400, 1023)
+
+
+def fig_step(records):
+    panels = ((0, 2.0, 150.0, '(a) 2° steps, no speed limit'), (0, 30.0, 1000.0, '(b) 30° steps, no speed limit'),
+              (100, 30.0, 1000.0, '(c) 30° steps, moving speed 100'))
+    # Where each label sits, as a fraction of the step on its curve; panel (a) labels the three coinciding curves once.
+    label_at = {2.0: {100: (0.55, '100'), 400: (0.9, '200, 400 and 1023')},
+                30.0: {100: (0.3, '100'), 200: (0.45, '200'), 400: (0.6, '400'), 1023: (0.85, '1023')}}
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.1))
+    for ax, (speed, size, t_max, title) in zip(axes, panels):
+        grid = np.arange(0.0, t_max, 0.5)
+        ax.axvspan(0, 10, color='#f2f2f2', lw=0)
+        ax.axhline(size, color=INK2, lw=0.8, ls='--')
+        top = 1.12 * size
+        for torque, color in zip(STEP_TORQUES, RAMP5[1:]):
+            g, y, n = A.mean_trace(records, speed, torque, size, grid_ms=grid, reduce=np.median)
+            ax.plot(g, y, color=color, label=f'{torque}')
+            top = max(top, 1.04 * float(np.max(y)))
+            if speed == 0 and torque in label_at[size]:
+                frac, text = label_at[size][torque]
+                i = min(len(g) - 1, int(np.searchsorted(y, frac * size)))
+                left = size == 2.0 and torque == 400          # the bundle of three: label on its empty left side
+                label_end(ax, g[i], y[i], text, dx=-5 if left else 5, ha='right' if left else 'left')
+        ax.set_xlim(0, t_max)
+        ax.set_ylim(-0.05 * size, top)
+        ax.set_title(title, loc='left')
+        ax.set_xlabel('Time after the goal write (ms)')
+    axes[0].set_ylabel('Crank angle moved toward the goal (°)')
+    axes[2].legend(title='Torque limit', loc='lower right')
+    fig.tight_layout()
+    return png(fig)
+
+
+def fig_bode(trk, ros_stream):
+    series = [('A', 'A: speed 100, torque 200', CAT[0], '-', 'o'), ('B', 'B: no speed limit, torque 1023', CAT[1], '-', 's'),
+              ('C', 'C: no speed limit, torque 200', CAT[2], '-', '^')]
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(6.4, 5.2), sharex=True)
+    for key, label, color, ls, marker in series:
+        if key not in trk:
+            continue
+        f = np.array([s['f'] for s in trk[key]['sines']])
+        g = np.array([s['gain'] for s in trk[key]['sines']])
+        ph = np.degrees(np.unwrap(np.radians([s['phase_deg'] for s in trk[key]['sines']])))
+        ax1.plot(f, g, color=color, ls=ls, marker=marker, ms=5, label=label)
+        ax2.plot(f, ph, color=color, ls=ls, marker=marker, ms=5, label=label)
+    if ros_stream:
+        f = np.array([s['f'] for s in ros_stream])
+        ax1.plot(f, [s['gain'] for s in ros_stream], color=CAT[3], ls='--', marker='D', ms=5,
+                 label='ROS node, speed 100, torque 200')
+        ax2.plot(f, np.degrees(np.unwrap(np.radians([s['phase_deg'] for s in ros_stream]))), color=CAT[3], ls='--',
+                 marker='D', ms=5, label='ROS node, speed 100, torque 200')
+    ax1.axhline(1.0, color=INK2, lw=0.8)
+    ax1.axhline(1 / math.sqrt(2), color=INK2, lw=0.8, ls=':')
+    ax1.annotate('Gain 0.71 (−3 dB)', (0.5, 1 / math.sqrt(2)), xytext=(2, 3), textcoords='offset points',
+                 va='bottom', fontsize=9, color=INK2)
+    ax2.axhline(-90, color=INK2, lw=0.8, ls=':')
+    ax1.set_xscale('log')
+    ax1.set_xticks([0.5, 1, 2, 4, 6, 8])
+    ax1.set_xticklabels(['0.5', '1', '2', '4', '6', '8'])
+    ax1.set_ylabel('Gain G')
+    ax2.set_ylabel('Phase φ (°)')
+    ax2.set_xlabel('Frequency of the aperture sine (Hz)')
+    ax1.legend(loc='lower left')
+    fig.tight_layout()
+    return png(fig)
+
+
+def step_section(records, tab, upd):
+    rows = []
+    for speed in (0, 100):
+        for torque in STEP_TORQUES:
+            s2, s10, s30 = tab[(speed, torque, 2.0)], tab[(speed, torque, 10.0)], tab[(speed, torque, 30.0)]
+            rows.append(('none' if speed == 0 else '100', torque, f"{s30['dead_ms']:.0f}",
+                         f"{s30['d10']:.2f}", f"{s30['d20']:.2f}", f"{s30['d50']:.1f}",
+                         f"{s30['slew_deg_s']:.0f}", f"{s30['slew_deg_s'] * 0.01:.2f}",
+                         f"{s2['t90_ms']:.0f}", f"{s10['t90_ms']:.0f}", f"{s30['t90_ms']:.0f}",
+                         f"{max(s2['final_err_ticks'], s10['final_err_ticks'], s30['final_err_ticks']):.1f}"))
+    tab_html = table(['Speed limit', 'Torque limit', 'Dead time (ms)', 'd(10 ms) (°)', 'd(20 ms) (°)', 'd(50 ms) (°)',
+                      'Slew speed (°/s)', 'Slew per 10 ms (°)', r'\(t_{90}\), 2° (ms)', r'\(t_{90}\), 10° (ms)',
+                      r'\(t_{90}\), 30° (ms)',
+                      'Final error (ticks)'],
+                     rows, num=tuple(range(1, 12)),
+                     caption='Table 4.1. Step responses from rest, medians over both fingers, both directions and 3 '
+                             'repetitions (n = 12 per cell). Dead time and d(t) are for the 30° steps; the slew '
+                             'speed is the mean speed between 20 % and 80 % of the 30° step. The final error is the '
+                             'largest of the three step sizes\' medians.')
+    s0 = {t: tab[(0, t, 30.0)] for t in STEP_TORQUES}
+    sp = {t: tab[(100, t, 30.0)] for t in STEP_TORQUES}
+    n_samples = sum(len(t['rows']) for t in A.load('step_rdt0')['results']['trials'])
+    r50 = [r for r in records if r['torque'] == 50 and r['speed'] == 0]
+    n50 = len({(r['size'], r['direction'], r['rep']) for r in r50})
+    mv50 = max(float(np.max(np.abs(r['theta'] - r['theta'][0]))) for r in r50)
+    ld50 = (min(r['max_load'] for r in r50), max(r['max_load'] for r in r50))
+    t50_100 = [tab[(100, 50, s)] for s in (2.0, 10.0, 30.0)]
+    fig = figure(fig_step(records), 'Step responses of the crank angle at four torque limits',
+                 'Figure 4.1. Median crank angle moved toward the goal after a goal step, over n = 12 traces per '
+                 'line. '
+                 'The grey band is the first 10 ms, one period of a 100 Hz loop; the dashed line is the step size. '
+                 'Labels are torque limits.')
+    return (
+        f"<p>The torque limit set the speed of the fingers. Without a speed limit the crank slewed at "
+        f"{s0[100]['slew_deg_s']:.0f}, {s0[200]['slew_deg_s']:.0f}, {s0[400]['slew_deg_s']:.0f} and "
+        f"{s0[1023]['slew_deg_s']:.0f} °/s at torque limits 100, 200, 400 and 1023 (Table 4.1, Figure 4.1b). "
+        f"That is about 0.3 °/s per unit of torque limit. With moving speed 100, the node's default, the slew "
+        f"speed was {min(sp[t]['slew_deg_s'] for t in STEP_TORQUES[1:]):.0f} to "
+        f"{max(sp[t]['slew_deg_s'] for t in STEP_TORQUES[1:]):.0f} °/s at torque limits 200 to 1023 and "
+        f"{sp[100]['slew_deg_s']:.0f} °/s at 100 (Figure 4.1c). At speed 100 and torque limit 200, the node's "
+        f"defaults before commit 7eb04f3, a moving crank turned {sp[200]['slew_deg_s'] * 0.01:.2f}° in a 10 ms period. At torque limit 1023 "
+        f"without a speed limit it turned {s0[1023]['slew_deg_s'] * 0.01:.1f}°.</p>"
+        f"<p>From rest the fingers started late. The moving flag was set in the first sample of all "
+        f"{len(records) // 2} trials, a median of 0.8 ms after the write. The position first changed by 2 ticks "
+        f"only after {s0[1023]['dead_ms']:.0f} ms at torque limit 1023 "
+        f"and after {s0[100]['dead_ms']:.0f} ms at 100. With the speed limit the dead time was "
+        f"{min(sp[t]['dead_ms'] for t in STEP_TORQUES):.0f} to {max(sp[t]['dead_ms'] for t in STEP_TORQUES):.0f} ms. "
+        f"In the first 10 ms the median displacement was at most "
+        f"{max(tab[k]['d10'] for k in tab if k[1] >= 100):.2f}° in any setting. A 2° step reached 90 % in {tab[(0, 200, 2.0)]['t90_ms']:.0f} ms at every torque limit from 200 "
+        f"up. By the AX-12A manual the drive falls in proportion to the error within the compliance slope, 32 "
+        f"ticks (9.4°) on both servos, so a 2° step stays inside it. The final error was 0.5 to 1.5 ticks.</p>"
+        f"<p>At torque limit 50 and no speed limit the fingers stayed at the open stop where the sweep began. In "
+        f"each of the {n50} trials a finger moved at most {mv50:.1f}° ({mv50 / A.TICK_DEG:.0f} ticks) in 2 s. The "
+        f"peak loads read from the servos were {ld50[0]:.0f} to {ld50[1]:.0f}. With the speed limit, starting from "
+        f"mid-range, the fingers fell short of 90 % of the step in {sum(t['unreached'] for t in t50_100)} of "
+        f"{sum(t['n'] for t in t50_100)} finger moves.</p>"
+        f"<p>The present load and present speed registers changed every {upd['load']['median']:.0f} ms while a "
+        f"servo moved (10th to 90th percentile {upd['load']['p10']:.0f} to {upd['load']['p90']:.0f} ms, "
+        f"n = {upd['load']['n']}). The present position changed at a median interval of "
+        f"{upd['position']['median']:.1f} ms and at {upd['position']['p10']:.1f} ms at the 10th percentile, near "
+        f"the sampling interval. One of the {n_samples:,} samples of the sweep read a position of 256 between "
+        f"511 and 512, the high byte of 511 with the low byte of 512; the median traces of Figure 4.1 leave it "
+        f"out. The load reading, the only force signal of the driver, is therefore "
+        f"a sample about {1e3 / upd['load']['median']:.1f} times a second.</p>{tab_html}{fig}")
+
+
+def track_section(trk, diag, ros_stream, limits):
+    freqs = [s['f'] for s in trk['A']['sines']]
+    rows = []
+    for key, label in (('A', 'A: speed 100, torque 200'), ('B', 'B: no speed limit, torque 1023'),
+                       ('C', 'C: no speed limit, torque 200')):
+        rows.append([label] + [f"{s['gain']:.2f}" for s in trk[key]['sines']])
+        rows.append(['  phase (°)'] + [f"{p:.0f}" for p in
+                                      np.degrees(np.unwrap(np.radians([s['phase_deg'] for s in trk[key]['sines']])))])
+    tab = table(['Setting, gain G and phase φ'] + [f'{f:g} Hz' for f in freqs], rows, num=tuple(range(1, 7)),
+                caption='Table 5.1. Sine tracking at 100 Hz, centre 60 mm, amplitude 5 mm, both fingers. '
+                        'Each sine ran for at least 3 periods and 4 s; the first period is excluded from the fit.')
+    a, b, c = trk['A'], trk['B'], trk['C']
+    dd = trk.get('D')
+    t1023, t400 = diag
+    fig = figure(fig_bode(trk, ros_stream), 'Gain and phase of the aperture against sine frequency',
+                 'Figure 5.1. Gain and phase of the measured aperture against the commanded aperture, amplitude 5 mm. '
+                 'The ROS node series was streamed through gripper/command_aperture (Section 7).')
+
+    def g(tr, f):
+        return next(s for s in tr['sines'] if s['f'] == f)
+
+    v1023 = t1023['vmin']
+    text = (
+        f"<p>Each setting followed a 5 mm sine with a gain between {min(g(t, f)['gain'] for t in (a, b, c) for f in (0.5, 1.0, 2.0)):.2f} "
+        f"and {max(g(t, f)['gain'] for t in (a, b, c) for f in (0.5, 1.0, 2.0)):.2f} up to 2 Hz (Table 5.1, Figure 5.1). "
+        f"At 0.5 Hz the delay was {g(b, 0.5)['delay_ms']:.0f} to {g(a, 0.5)['delay_ms']:.0f} ms. "
+        f"At torque limit 200 the gain fell to {g(a, 4.0)['gain']:.2f} at 4 Hz and {g(a, 6.0)['gain']:.2f} at "
+        f"6 Hz, with or without the speed limit. At torque limit 1023 the gain rose to {g(b, 4.0)['gain']:.2f} at "
+        f"4 Hz and was {g(b, 8.0)['gain']:.2f} at 8 Hz. Interpolated on a log frequency scale, the gain fell "
+        f"through 0.71 at {crossing(a['sines']):.1f} Hz in setting A, {crossing(c['sines']):.1f} Hz in C and "
+        f"{crossing(b['sines']):.1f} Hz in B. The three runs had {a['n']:,} cycles each, with "
+        f"{sum(t['missed'] for t in (a, b, c))} missed periods and {sum(t['errors'] for t in (a, b, c))} failed "
+        f"transactions. The read took {a['read_ms']:.2f} ms (median) and the SYNC_WRITE {a['write_ms']:.2f} ms.</p>")
+    if dd:
+        text += (
+            f"<p>With a 20 mm amplitude at torque limit 1023 (centre 50 mm), the fit gave gains of "
+            f"{g(dd, 0.5)['gain']:.2f}, {g(dd, 1.0)['gain']:.2f} and {g(dd, 2.0)['gain']:.2f} at 0.5, 1 and 2 Hz. At "
+            f"4 Hz {dd['errors']} reads failed and {dd['missed']} periods were missed. A second run of that 4 Hz "
+            f"segment, with the supply voltage logged, failed in the same way: {t1023['errors']} reads of servo "
+            f"{'/'.join(map(str, t1023['err_ids']))} got no status packet. The supply voltage reported by the "
+            f"servos fell from a median of {t1023['vmed'][0]:.1f} V to {v1023[0]:.1f} V at servo 1 and "
+            f"{v1023[1]:.1f} V at servo 2. Servo 1's LED register, set to 1 before the run, read 0 after it; the "
+            f"register is in RAM and reads 0 after a restart. {t1023['bad_l']} reads of servo 1 and "
+            f"{t1023['bad_r']} of servo 2 returned a present load above 2047, outside the range of the 11-bit "
+            f"register. At torque limit 400 the same motion kept both voltages at or above {t400['vmin'].min():.1f} V, "
+            f"and no read failed.</p>")
+    tab2 = ''
+    if limits:
+        by = {x['torque']: x for x in limits if x['started'] >= '16:00'}
+        rows = [[x['started'], str(x['torque']), f"{x['vmin'][0]:.1f}", f"{x['vmin'][1]:.1f}", f"{x['gain']:.2f}",
+                 str(x['errors']), str(x['missed']), 'servo 1' if x['led_end'] and x['led_end'][0] == 0 else 'none']
+                for x in limits]
+        tab2 = table(['Run', 'Torque limit', 'Lowest voltage, servo 1 (V)', 'Lowest voltage, servo 2 (V)',
+                      'Gain G at 4 Hz', 'Failed reads', 'Missed periods', 'Restart'], rows, num=(1, 2, 3, 4, 5, 6),
+                     caption='Table 5.2. A 4 Hz sine of 20 mm amplitude around 50 mm without a speed limit, 6 s per '
+                             'run, on 2026-12-03. Lowest voltage: the smallest value of the servo\'s present voltage '
+                             '(register 42, steps of 0.1 V) in the run. Restart: a servo whose LED register, set to 1 '
+                             'before the run, read 0 after it. The gain at 1023 is fitted to the '
+                             f"{next(x for x in limits if x['torque'] == 1023)['n']} samples that were read.")
+        text += (
+            f"<p>At 16:18 the same 4 Hz segment ran again at torque limits 400, 600 and 800 (Table 5.2). No read "
+            f"failed, no period was missed and no servo restarted. At 600 both voltages stayed at or above "
+            f"{by[600]['vmin'].min():.1f} V. At 800 they fell to {by[800]['vmin'][0]:.1f} V at servo 1 and "
+            f"{by[800]['vmin'][1]:.1f} V at servo 2, close to the {v1023.min():.1f} V of the run at 1023. The gain "
+            f"at 4 Hz rose with the limit, from {by[400]['gain']:.2f} at 400 to {by[600]['gain']:.2f} at 600 and "
+            f"{by[800]['gain']:.2f} at 800.</p>")
+    return text + tab + fig + tab2
+
+
+def crossing(sines, level=1 / math.sqrt(2)):
+    """Frequency (Hz) where the gain last falls through `level`, log-linear between the bracketing points."""
+    pts = [(s['f'], s['gain']) for s in sines]
+    for (f0, g0), (f1, g1) in zip(pts, pts[1:]):
+        if g0 >= level > g1:
+            w = (g0 - level) / (g0 - g1)
+            return math.exp(math.log(f0) + w * (math.log(f1) - math.log(f0)))
+    return math.nan
+
+
+def force_section(tab, sq, torque_test):
+    s0 = {t: tab[(0, t, 30.0)] for t in STEP_TORQUES}
+    sp = [tab[(100, t, 30.0)]['slew_deg_s'] for t in STEP_TORQUES if t >= 200]
+    lo, hi = min(sp + [s0[200]['slew_deg_s']]), max(sp + [s0[200]['slew_deg_s']])
+    end = and_join(f"{tr['end_pos'][0]} and {tr['end_pos'][1]} (loads {tr['end_load'][0]} and "
+                   f"{tr['end_load'][1]}) at torque limit {tr['torque']}" for tr in sq['trials'])
+    return (
+        f"<p>The torque limit caps the drive of the motor, so it limits speed as well as force. Without a speed "
+        f"limit the fingers slewed at {s0[200]['slew_deg_s']:.0f} °/s at torque limit 200 and at "
+        f"{s0[1023]['slew_deg_s']:.0f} °/s at 1023 (Section 4). Under either of the node's earlier default "
+        f"limits alone, moving speed 100 or torque limit 200, the crank turned at {lo:.0f} to {hi:.0f} °/s. That is "
+        f"under a quarter of the speed at torque limit 1023.</p>"
+        f"<p>Register 18 (alarm shutdown) is 36 on both servos, so an overload alarm turns the torque off and the "
+        f"fingers go limp. By the AX-12A manual the alarm also sets the torque limit to 0. After a torque-off on "
+        f"the bench, a write of the moving speed, of the torque limit or of a goal position each turned the torque "
+        f"back on ({torque_test}). GOLEM's grip-hold loop makes such writes every 200 ms while an object is held "
+        f"({code('GRIP_HOLD_RATE_HZ = 5.0')} in {code('golem_skills/base.py')}). It calls "
+        f"{code('reset_overload')}, which writes the torque limit 200 ({code('Gripper.default_parameters')}), the "
+        f"moving speed 100 and the compliance settings, and then {code('close')}.</p>"
+        f"<p>On origin/main the force limit that GOLEM requests is replaced by that write. {code('set_force')} "
+        f"maps newtons to the torque limit by a factor of 10, so GOLEM's {code('GRIP_FORCE_N = 15.0')} sets 150. "
+        f"Within 200 ms of the close the hold loop has written 200. During a hold the servos therefore push with "
+        f"up to 20 % of their maximum torque, whatever value {code('set_force')} wrote. {code('close')} commands "
+        f"each finger 4° short of its closed stop. In this branch {code('set_force')} uses "
+        f"{code('Gripper.set_force')} and {code('reset_overload')} restores its limit, so GOLEM's 15 N gives 341 "
+        f"through a hold.</p>"
+        f"<p>Without an object between the pads, the {code('squeeze')} command of {code('ax12_bench.py')} closed "
+        f"both fingers toward the closed stops of the calibration (goals {sq['closed_goals'][0]} and "
+        f"{sq['closed_goals'][1]}). They ended at {end}, without an overload alarm. A stall on an object is item 2 "
+        f"of Section 9. The load register, which a grip check reads, refreshes every 131 ms (Section 4).</p>")
+
+
+def ros_section(rm, r10, r100, subs, cpu, trk):
+    ga = {s['f']: s for s in trk['A']['sines']}
+    s100, s10 = r100['stream'], r10['stream']
+    dgain = max(abs(s['gain'] - ga[s['f']]['gain']) for s in s100)
+    dphase = max(abs(s['phase_deg'] - ga[s['f']]['phase_deg']) for s in s100)
+
+    def span(r):
+        rt = sorted(c['round_trip_us'] / 1e3 for c in r['service']['calls'][1:])
+        return f"{rt[0]:.0f} to {rt[-1]:.0f}"
+
+    dash = '–'
+    rows = [
+        ('State rate received (Hz)', f"{rm['idle']['rate_hz']:.2f}", f"{r10['idle']['rate_hz']:.2f}",
+         f"{r100['idle']['rate_hz']:.2f}"),
+        ('Longest gap between state messages (ms)', f"{rm['idle']['gap_max_ms']:.0f}",
+         f"{r10['idle']['gap_max_ms']:.0f}", f"{r100['idle']['gap_max_ms']:.1f}"),
+        ('set_position round trip, 5 mm, median (ms)', f"{rm['service']['median_ms']:.0f}", dash,
+         f"{r100['service']['median_ms']:.0f}"),
+        ('set_position round trip, 5 mm, range (ms)', span(rm), dash, span(r100)),
+        ('Node CPU, 30 s idle (cores)', f"{cpu['origin_main']:.3f}", dash, f"{cpu['branch']:.3f}"),
+    ]
+    tab = table(['Measurement', 'origin/main', 'Branch, state at 10 Hz (default)', 'Branch, state at 100 Hz'],
+                rows, num=(1, 2, 3),
+                caption='Table 7.1. gripper_node on wxie-pc at return delay 0, with the gripper\'s calibration, '
+                        'and a single-threaded subscriber. The service ranges exclude the first call, which moved '
+                        'from the open position. The CPU of the branch was measured on an earlier version of its '
+                        'node, which published state at 100 Hz by default and sent streamed goals at the next '
+                        'state tick. A dash marks a measurement that was not made.')
+    text = (
+        f"<p>The nodes were started with the calibration of the wxie-pc gripper and checked with "
+        f"{code('ros_check.py')} (ROS 2 Humble, domain 87, localhost only), which spins a single-threaded "
+        f"executor. origin/main published {code('gripper/state')} at {rm['idle']['rate_hz']:.2f} Hz. The branch "
+        f"published {r10['idle']['rate_hz']:.2f} Hz with the default {code('state_rate_hz')} and "
+        f"{r100['idle']['rate_hz']:.2f} Hz with {code('state_rate_hz:=100')}: {r100['idle']['n']:,} messages in "
+        f"30 s, none more than {r100['idle']['gap_max_ms']:.0f} ms after the one before (Table 7.1). The "
+        f"{code('set_position')} service took a median of {rm['service']['median_ms']:.0f} ms on origin/main and "
+        f"{r100['service']['median_ms']:.0f} ms on the branch for a 5 mm move. Over 30 s idle the branch's node "
+        f"used {cpu['branch']:.3f} cores with the state at 100 Hz, and origin/main's node {cpu['origin_main']:.3f} "
+        f"cores at 10 Hz.</p>"
+        f"<p>A sine streamed on {code('gripper/command_aperture')} at 100 Hz was followed with gains of "
+        + and_join(f"{s['gain']:.2f}" for s in s100) + " at " + and_join(f"{s['f']:g}" for s in s100)
+        + f" Hz, fitted to the 100 Hz state (Figure 5.1). The gains differ from those of bench setting A, speed "
+        f"100 and torque limit 200, by at most {dgain:.3f}, and the phases by at most {dphase:.1f}°. "
+        f"With the state at the default 10 Hz the gains were " + and_join(f"{s['gain']:.2f}" for s in s10)
+        + f", fitted to {min(s['n_state'] for s in s10)} to {max(s['n_state'] for s in s10)} state messages per "
+        f"frequency.</p>")
+    if subs:
+        two, eight, one = subs[2], subs[8], subs[1]
+        text += (
+            f"<p>Python subscribers that spin a {code('MultiThreadedExecutor')} fell behind the 100 Hz topic. "
+            f"With 2 threads three runs received " + and_join(f"{r['rate_hz']:.1f}" for r in two)
+            + f" Hz, with pauses of up to {max(r['gap_max_ms'] for r in two) / 1e3:.2f} s. With 8 threads one run "
+            f"received {eight[0]['rate_hz']:.1f} Hz, with pauses of up to {eight[0]['gap_max_ms'] / 1e3:.2f} s. "
+            f"Single-threaded subscribers received " + and_join(sorted({f"{r['rate_hz']:.2f}" for r in one}))
+            + f" Hz in each of two runs, with no gap longer than {max(r['gap_max_ms'] for r in one):.1f} ms. During the "
+            f"ROS checks another process kept one of the 16 cores of wxie-pc busy. GOLEM's skills node spins an "
+            f"8-thread {code('MultiThreadedExecutor')} and subscribes to the state of both grippers, so the default "
+            f"state rate stays at 10 Hz.</p>")
+    return text + tab + golem_sequence_text()
+
+
+def golem_sequence_text():
+    d = A.load('golem_sequence_p12')
+    calls, summ = d['calls'], d['summary']
+    rows = []
+    for name in ('set_position', 'set_force', 'close', 'reset_overload'):
+        ms_ = sorted(c['seconds'] * 1e3 for c in calls if c['name'] == name)
+        rows.append((code(name), f'{len(ms_)}', f'{ms_[len(ms_) // 2]:.1f}', f'{ms_[-1]:.1f}',
+                     f"{sum(not c['success'] for c in calls if c['name'] == name)}"))
+    tab = table(['Service', 'Calls', 'Median (ms)', 'Longest (ms)', 'Failed'], rows, num=(1, 2, 3, 4),
+                caption='Table 7.2. GOLEM\'s sequence of service calls against gripper_node on wxie-pc at 17:56 '
+                        '(golem_sequence.py, runs/phase12.sh), without an object between the pads. Durations from '
+                        'the call to the response in the client.')
+    sp = {c['position']: c for c in calls if c['name'] == 'set_position'}
+    first_close = next(i for i, c in enumerate(calls) if c['name'] == 'close')
+    hold = [c for c in calls[first_close + 1:] if c['name'] in ('reset_overload', 'close')]   # the grip-hold ticks
+    return (
+        f"<p>{code('golem_sequence.py')} called the services of a running node in the order and with the "
+        f"timeouts of {code('golem_skills/base.py')}: {code('set_position')} 106 mm at speed 1.0, "
+        f"{code('set_force')} 15 N and {code('close')}, a settle of 1 s, then 25 grip-hold ticks at 5 Hz of "
+        f"{code('reset_overload')} and {code('close')} with a timeout of 0.15 s each, and finally "
+        f"{code('set_position')} 50 mm and 106 mm. The node ran from commit 9d9b373 of pull request 5, which "
+        f"contains this branch up to 2b73a44. All {len(calls)} calls succeeded (Table 7.2). The longest of the "
+        f"{len(hold)} calls of the grip-hold ticks took {max(c['seconds'] for c in hold) * 1e3:.1f} ms. "
+        f"{code('set_position')} to 50 mm returned "
+        f"after {sp[50.0]['seconds'] * 1e3:.0f} ms at {sp[50.0]['actual_position']:.2f} mm. No object was held, "
+        f"so no overload occurred; the recovery from an overload ran on the simulated bus "
+        f"({code('tests/test_gripper_node.py')}).</p>{tab}"
+        f"<p>The client aborted at exit, after it had written its results, because its executor thread was still "
+        f"running ({code('terminate called without an active exception')} in {code('runs/phase12_golem.log')}). "
+        f"{code('golem_sequence.py')} now joins that thread before it shuts down. Against the node on the "
+        f"simulated bus it then exited with status 0.</p>")
+
+
+def reads_at_rdt0(loops, step_meta_rows, trk):
+    """Status packets (reads) received at return delay 0 in the loops, the step sweep and the 5 mm tracking runs."""
+    n = 0
+    for r in loops:
+        if r['rdt'] == 0:
+            n += r['cycles'] * (10 if 'main' in r['what'] else 2)
+    n += 2 * step_meta_rows
+    n += sum(2 * (t['n'] - t['errors']) for k, t in trk.items() if k in ('A', 'B', 'C'))
+    return n
+
+
+def rdt_section(n_reads):
+    cmd = 'PYTHONPATH=src python3 -m magpie_control.dxl_setup timing --port /dev/ttyACM0 --ids 1 2 --set-return-delay 0'
+    return (
+        f"<p>Both servos of the wxie-pc gripper have had return delay 0 since 2026-12-03. That gripper's "
+        f"OpenRB-150 has a serial number ending in 0E1C, and its finger calibration is 86.6/148.4/168.3° and "
+        f"129.4/145.2/211.4°. The command below "
+        f"wrote register 5 in EEPROM and read it back; the value survives power cycles. The status return level "
+        f"stays 2, so every instruction except SYNC_WRITE is still answered. At return delay 0 the loops, the step "
+        f"sweep and the 5 mm tracking runs received {n_reads:,} status packets without a failure. The only "
+        f"failures at return delay 0 were the restarts of servo 1 at torque limit 1023 (Section 5).</p>"
+        f"<pre class=\"cmd\">{esc(cmd)}</pre>"
+        f"<p>{code('--set-return-delay 250')} restores the factory value. Without {code('--set-return-delay')} "
+        f"the command only prints each servo's return delay and status return level.</p>")
+
+
+def future_section():
+    ang = '86.6 148.4 168.3 129.4 145.2 211.4'
+
+    def cmd(text):
+        return f'<pre class="cmd">{esc(text)}</pre>'
+
+    items = [
+        f"Run {code('tests/grasp_hold.py')} with the 30 mm block between the pads at 2, 4 and 8 N, 30 s each, "
+        f"with {code('--log')}. Its goal moves once per new value of the load register. If the mean force over "
+        f"the second half stays within 10 % of the target in each run with no overload alarm, the goal position "
+        f"sets the grip force. A steady error above 10 % or an alarm falsifies that." + cmd(
+            f'python3 tests/grasp_hold.py --port /dev/ttyACM0 --finger-angles {ang} --aperture 60 --force 4 '
+            f'--duration 30 --log grasp_block_4n.csv --viewer'),
+        "To measure the grip force at a stall, centre a rigid 30 mm block between the pads and run the command "
+        "below. It records "
+        "the load for 5 s after each close, then the torque limit and torque enable registers. The torque limit "
+        "caps the grip force if the steady load stays at or below the limit. A steady load above the limit, or an "
+        "overload alarm below it, falsifies that." + cmd(
+            f'python3 ax12_bench.py squeeze --allow-motion --finger-angles {ang} --squeeze-torques 100 200 400 1023 '
+            f'--reps 3 --squeeze-s 5 --out data/squeeze_block.json.gz'),
+        "To test whether the goal position can set the grip force, place the block, set torque limit 1023 and "
+        "step the goal 0 to 40 ticks past the contact position. Record the load 1 s after each step, about seven refreshes of the register "
+        "later. If the load rises in proportion to the offset up to about 32 ticks, the goal offset can set the "
+        "grip force.",
+        "Repeat the stall with register 18 set to 4 (overheating only) on both servos. If the "
+        "servos then hold the block at the limit for 60 s below 70 °C, GOLEM's grip-hold loop can be removed.",
+        "Read the rating of the 12 V supply and repeat the 4 Hz, 20 mm segment below at torque limits 800 and "
+        "1023 with a supply of at least 5 A. If servo 1 no longer restarts at 1023 and the reported voltage stays "
+        "above 11 V at both limits, the voltage drops of Table 5.2 came from the supply." + cmd(
+            f'python3 ax12_bench.py track --allow-motion --finger-angles {ang} --speed 0 --torque 1023 --center 50 '
+            f'--amplitude 20 --steps 0 --freqs 4 --mark-led --out data/track_supply.json.gz'),
+        f"On the H1-2 robot, read the return delay of the left and right grippers in GOLEM's "
+        f"{code('h12_grippers.launch.py')} with {code('dxl_setup timing')} and set it to 0. Then run both nodes "
+        f"with {code('state_rate_hz:=100')}. Measure the CPU of the nodes on the robot computer and the age of the "
+        f"latest gripper state in GOLEM's skills node. If the state arrives late, keep 10 Hz.",
+        f"Make {code('Ax12.read_state')} raise {code('Ax12CommError')} for a present "
+        "load or speed above 2047 or a position above 1023. Then count such reads in the 20 mm tracking run. In "
+        "a 10-minute run of a 2 mm sine centred where one finger crosses 511 and 512, count the positions that "
+        "differ by 256 ticks from both neighbours. If such torn reads recur, re-read a position that jumps by 256 "
+        "ticks.",
+        f"Re-pin GOLEM's submodule {code('core_ws/src/magpie_control')} to this branch, rebuild, start "
+        f"{code('h12_grippers.launch.py')} and run {code('golem_sequence.py --ns /left')} and "
+        f"{code('--ns /right')} with an object between the pads. If every hold call returns within 0.15 s and the "
+        f"state arrives at 10 Hz, the change works on the H1-2; a failed call or a hold call over 0.15 s falsifies "
+        f"that.",
+        "Write firmware for the OpenRB-150 that reads both servos and sends their 22 state bytes in one USB "
+        "transfer per cycle. Target: the state of both servos at 1 kHz with a p99 of 1 ms.",
+    ]
+    return '<ol>' + ''.join(f'<li>{x}</li>' for x in items) + '</ol>'
+
+
+def files_section():
+    d = 'docs/experiments/20261203-ax12_bandwidth'
+    items = [
+        (f'{d}/20261203-ax12_control_bandwidth.html', 'this page'),
+        (f'{d}/build_page.py, analysis.py, page.template.html, texsvg_cache.json',
+         'the builder and the numbers; python3 build_page.py rebuilds the page'),
+        (f'{d}/ax12_bench.py', 'every bench measurement (info, bus, calls, loop, step, squeeze, track)'),
+        (f'{d}/ros_check.py', 'the ROS checks of gripper_node'),
+        (f'{d}/golem_sequence.py', "GOLEM's sequence of service calls against a running node (Table 7.2)"),
+        (f'{d}/chunk_probe.py', 'state reads after an idle gap (Table 2.2)'),
+        (f'{d}/runs/', 'the command line of every run on wxie-pc: phase0.sh, typed by hand, phase1.sh to '
+                       'phase8.sh, phase11.sh (the runs of Table 5.2 at 16:18) and phase12.sh (Table 7.2) with their logs'),
+        (f'{d}/README_grasp_hold.md', 'how to run tests/grasp_hold.py on wxie-pc'),
+        (f'{d}/data/', 'one gzipped JSON file per run: settings, the servos\' control tables and raw samples'),
+        ('src/magpie_control/ax12.py, gripper.py, gripper_node.py, dxl_setup.py', 'the change'),
+        ('tests/grasp_hold.py', 'a grasp at a set force per finger, with a live plot (--viewer)'),
+        ('tests/test_ax12_streaming.py, tests/test_grasp_hold.py, tests/test_gripper_node.py',
+         '31 tests against a simulated bus; the 10 of test_gripper_node.py start the node and call it through ROS'),
+    ]
+    return '<ul>' + ''.join(f'<li>{code(p)}: {w}</li>' for p, w in items) + '</ul>'
+
+
+# ------------------------------------------------------------------ build
+
+def build():
+    b = A.bus()
+    c = A.calls()
+    loops = A.loops()
+    step_meta, records = A.step_trials()
+    tab = A.step_table(records)
+    upd = A.register_updates()
+    trk = A.tracks()
+    diag = []
+    for name in ('track_diag_4hz_a20_t1023', 'track_diag_4hz_a20_t400'):
+        res = A.load(name)['results']
+        ci = {k: i for i, k in enumerate(res['columns'])}
+        ok = [r for r in res['rows'] if not r[ci['error']]]
+        volts = np.array([[r[ci['voltage_left']], r[ci['voltage_right']]] for r in ok])
+        diag.append({'errors': res['errors'], 'missed': res['missed_periods'],
+                     'vmin': volts.min(axis=0), 'vmed': np.median(volts, axis=0),
+                     'err_ids': sorted({int(m) for e in res.get('error_messages', [])
+                                        for m in re.findall(r'id (\d+)', str(e))}),
+                     'bad_l': sum(r[ci['load_raw_left']] > 2047 for r in ok),
+                     'bad_r': sum(r[ci['load_raw_right']] > 2047 for r in ok),
+                     'led_end': res['led_reads'][-1][2] if res.get('led_reads') else None})
+    limits = []
+    for name in ('track_diag_4hz_a20_t1023', 'track_diag_4hz_a20_t400', 'track_diag_4hz_a20_t400_p11',
+                 'track_diag_4hz_a20_t600_p11', 'track_diag_4hz_a20_t800_p11'):
+        if not A.exists(name):
+            continue
+        d, tr = A.load(name), A.track(name)
+        res = d['results']
+        ci = {k: i for i, k in enumerate(res['columns'])}
+        volts = np.array([[r[ci['voltage_left']], r[ci['voltage_right']]] for r in res['rows'] if not r[ci['error']]])
+        limits.append({'started': d['meta']['started'][11:19], 'torque': d['meta']['torque'],
+                       'vmin': volts.min(axis=0), 'gain': tr['sines'][0]['gain'], 'n': tr['sines'][0]['n'],
+                       'errors': res['errors'], 'missed': res['missed_periods'],
+                       'led_end': res['led_reads'][-1][2] if res.get('led_reads') else None})
+    sq = A.squeeze()
+    rm = A.ros('ros_main')
+    r10, r100 = A.ros('ros_final_default'), A.ros('ros_final_100hz')
+    subs = {1: [A.ros(n)['idle'] for n in ('ros_branch_idle_single', 'ros_final_100hz')],
+            2: [A.ros(n)['idle'] for n in ('ros_branch', 'ros_branch_idle_multi', 'ros_branch_idle_multi2')],
+            8: [A.ros('ros_branch_idle_multi8')['idle']]}
+    cpu = {'origin_main': 0.0673, 'branch': 0.1786}       # runs/phase5.log: /proc/<pid>/stat over 30 s
+    torque_test = f"{code('runs/phase6.sh')}"
+    step_rows = sum(len(t['rows']) for t in A.load('step_rdt0')['results']['trials'])
+    a_x, b_x = crossing(trk['A']['sines']), crossing(trk['B']['sines'])
+    v = {
+        'TITLE': esc(TITLE),
+        'BYLINE': f"{DATE}. MAGPIE gripper on wxie-pc, branch {code('ax12-bandwidth')} of "
+                  f"<a href=\"{REPO}\">correlllab/magpie_control</a> against origin/main f215020, "
+                  f"<a href=\"{REPO}/pull/4\">pull request 4</a>.",
+        'LEDE': lede(c, loops, tab, rm, a_x, b_x),
+        'TERMS': terms(),
+        'CHANGES': changes(),
+        'BUS': bus_section(b),
+        'CALLS': calls_section(c, loops),
+        'STEP': step_section(records, tab, upd),
+        'TRACK': track_section(trk, diag, r100['stream'], limits),
+        'FORCE': force_section(tab, sq, torque_test),
+        'ROS': ros_section(rm, r10, r100, subs, cpu, trk),
+        'RDT': rdt_section(reads_at_rdt0(loops, step_rows, trk)),
+        'FUTURE': future_section(),
+        'FILES': files_section(),
+        'TEX_CSS': texsvg.CSS,
+    }
+    page = TEMPLATE.read_text()
+    for key, val in v.items():
+        page = page.replace('{{' + key + '}}', str(val))
+    left = re.findall(r'\{\{[A-Z_0-9]+\}\}', page)
+    if left:
+        raise ValueError(f'unresolved placeholders: {left}')
+    page = render_tex(page)
+    page = retro_style.apply(page)
+    for hook in (getattr(retro_style, '_refresh_indices', None), getattr(retro_style, '_link_written_films', None)):
+        if hook is not None:
+            atexit.unregister(hook)                 # they refresh the hand repository's indices
+    summary = '. '.join(re.sub(r'<[^>]+>', '', v['LEDE']).split('. ')[:2]).strip().rstrip('.')
+    meta = (f'<meta name="docs-topic" content="gripper">\n<meta name="docs-date" content="{DATE}">\n'
+            f'<meta name="docs-summary" content="{html.escape(summary, quote=True)}.">\n')
+    page = page.replace('</title>', '</title>\n' + meta, 1)
+    OUT.write_text(page)
+    print('wrote', OUT.relative_to(HERE.parents[2]), f'{len(page) / 1e6:.2f} MB')
+
+
+if __name__ == '__main__':
+    build()

@@ -1,6 +1,9 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
+from dataclasses import dataclass
+from time import perf_counter_ns
+
 from dynamixel_sdk import *  # Uses Dynamixel SDK library
 
 # Control table ADDRess for AX-12
@@ -58,6 +61,39 @@ ADDR_AX_LOCK = 47
 ADDR_AX_PUNCH_L = 48
 ADDR_AX_PUNCH_H = 49
 
+# Present-state block read by Ax12.read_state(): addresses 36-46 in one READ.
+# 36-37 position, 38-39 speed, 40-41 load, 42 voltage, 43 temperature,
+# 44 registered instruction, 45 (undocumented on the AX-12A), 46 moving.
+STATE_BLOCK_ADDR = ADDR_AX_PRESENT_POSITION_L
+STATE_BLOCK_LEN = 11
+
+
+class Ax12CommError(IOError):
+    """A servo did not answer, or answered with a corrupt or short status packet."""
+
+
+@dataclass(frozen=True)
+class Ax12State:
+    """One servo's present state from a single block read (Ax12.read_state).
+
+    position is in servo units (0-1023, 300/1023 deg each). speed_raw and
+    load_raw are the raw registers: bit 10 is the direction, bits 0-9 the
+    magnitude. hw_error is the status packet's alarm byte (0 = no alarm,
+    bit 5 = overload, bit 1 = angle limit); the data are valid when it is
+    non-zero. t_start_ns and t_end_ns bracket the transaction on the
+    time.perf_counter_ns() clock.
+    """
+    id: int
+    position: int
+    speed_raw: int
+    load_raw: int
+    voltage: float
+    temperature: int
+    moving: bool
+    hw_error: int
+    t_start_ns: int
+    t_end_ns: int
+
 
 class Ax12:
     """ Class for Dynamixel AX12A motors.
@@ -100,6 +136,62 @@ class Ax12:
             Ax12.portHandler, self.id, reg_num_low)
         Ax12.check_error(dxl_comm_result, dxl_error)
         return reg_data
+
+    # Streaming: one block read per servo, one broadcast packet for all goals.
+    def read_state(self):
+        """Read position, speed, load, voltage, temperature and moving in one transaction.
+
+        Raises Ax12CommError when the servo does not answer or the packet is
+        short; a servo alarm is returned in Ax12State.hw_error, not raised.
+        """
+        t0 = perf_counter_ns()
+        data, comm_result, dxl_error = Ax12.packetHandler.readTxRx(
+            Ax12.portHandler, self.id, STATE_BLOCK_ADDR, STATE_BLOCK_LEN)
+        t1 = perf_counter_ns()
+        if comm_result != COMM_SUCCESS or len(data) != STATE_BLOCK_LEN:
+            Ax12.drop_stale_input()
+            raise Ax12CommError("AX-12 id %d: %s (%d of %d bytes)" % (
+                self.id, Ax12.packetHandler.getTxRxResult(comm_result), len(data), STATE_BLOCK_LEN))
+        return Ax12State(
+            id=self.id,
+            position=data[0] | (data[1] << 8),
+            speed_raw=data[2] | (data[3] << 8),
+            load_raw=data[4] | (data[5] << 8),
+            voltage=data[6] / 10.0,
+            temperature=data[7],
+            moving=bool(data[10]),
+            hw_error=dxl_error,
+            t_start_ns=t0,
+            t_end_ns=t1,
+        )
+
+    @classmethod
+    def sync_write_goal_positions(cls, goals):
+        """Send goal positions {motor_id: position} to several servos in one SYNC_WRITE packet.
+
+        A broadcast packet has no status reply: success means the packet was
+        handed to the port, not that a servo accepted it. Positions must be
+        integers in 0-1023; callers clamp them to the finger's own limits.
+        """
+        param = []
+        for motor_id, position in goals.items():
+            position = int(position)
+            if not 0 <= position <= 1023:
+                raise ValueError("goal position %d for id %d is outside 0-1023" % (position, motor_id))
+            param += [int(motor_id), position & 0xFF, position >> 8]
+        if not param:
+            return
+        comm_result = cls.packetHandler.syncWriteTxOnly(
+            cls.portHandler, ADDR_AX_GOAL_POSITION_L, 2, param, len(param))
+        if comm_result != COMM_SUCCESS:
+            raise Ax12CommError("AX-12 sync write: %s" % cls.packetHandler.getTxRxResult(comm_result))
+
+    @classmethod
+    def drop_stale_input(cls):
+        """Discard received bytes, such as a reply that arrived after its timeout."""
+        ser = getattr(cls.portHandler, 'ser', None)
+        if ser is not None:
+            ser.reset_input_buffer()
 
     # functions for Read-Only registers
     def get_model_number(self):

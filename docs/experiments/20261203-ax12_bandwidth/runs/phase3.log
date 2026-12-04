@@ -1,0 +1,84 @@
+phase2 finished, phase3 starts 12:33:33
+=== 12:33:33 python3 /home/user/magpie_bw/bench/ax12_bench.py step --allow-motion --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --out /home/user/magpie_bw/results/step_rdt0.json.gz --label branch, return delay 0, step sweep
+Succeeded to open the port
+Succeeded to change the baudrate
+speed 0 torque 50 size 2.0: done
+speed 0 torque 50 size 10.0: done
+speed 0 torque 50 size 30.0: done
+speed 0 torque 100 size 2.0: done
+speed 0 torque 100 size 10.0: done
+speed 0 torque 100 size 30.0: done
+speed 0 torque 200 size 2.0: done
+speed 0 torque 200 size 10.0: done
+speed 0 torque 200 size 30.0: done
+speed 0 torque 400 size 2.0: done
+speed 0 torque 400 size 10.0: done
+speed 0 torque 400 size 30.0: done
+speed 0 torque 1023 size 2.0: done
+speed 0 torque 1023 size 10.0: done
+speed 0 torque 1023 size 30.0: done
+speed 100 torque 50 size 2.0: done
+speed 100 torque 50 size 10.0: done
+speed 100 torque 50 size 30.0: done
+speed 100 torque 100 size 2.0: done
+speed 100 torque 100 size 10.0: done
+speed 100 torque 100 size 30.0: done
+speed 100 torque 200 size 2.0: done
+speed 100 torque 200 size 10.0: done
+speed 100 torque 200 size 30.0: done
+speed 100 torque 400 size 2.0: done
+speed 100 torque 400 size 10.0: done
+speed 100 torque 400 size 30.0: done
+speed 100 torque 1023 size 2.0: done
+speed 100 torque 1023 size 10.0: done
+speed 100 torque 1023 size 30.0: done
+Successfully closed port
+wrote /home/user/magpie_bw/results/step_rdt0.json.gz
+exit 0
+=== 12:40:17 python3 /home/user/magpie_bw/bench/ax12_bench.py track --allow-motion --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --speed 100 --torque 200 --freqs 0.5 1 2 4 6 8 --out /home/user/magpie_bw/results/track_s100_t200.json.gz --label track A: speed 100, torque 200 (legacy defaults)
+Succeeded to open the port
+Succeeded to change the baudrate
+Eflesh sensors not initialized
+Successfully closed port
+missed_periods                       0
+errors                               0
+wrote /home/user/magpie_bw/results/track_s100_t200.json.gz
+exit 0
+=== 12:41:01 python3 /home/user/magpie_bw/bench/ax12_bench.py track --allow-motion --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --speed 0 --torque 1023 --freqs 0.5 1 2 4 6 8 --out /home/user/magpie_bw/results/track_s0_t1023.json.gz --label track B: speed 0 (no limit), torque 1023
+Succeeded to open the port
+Succeeded to change the baudrate
+Eflesh sensors not initialized
+Successfully closed port
+missed_periods                       0
+errors                               0
+wrote /home/user/magpie_bw/results/track_s0_t1023.json.gz
+exit 0
+=== 12:41:46 python3 /home/user/magpie_bw/bench/ax12_bench.py track --allow-motion --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --speed 0 --torque 200 --freqs 0.5 1 2 4 6 8 --out /home/user/magpie_bw/results/track_s0_t200.json.gz --label track C: speed 0, torque 200
+Succeeded to open the port
+Succeeded to change the baudrate
+Eflesh sensors not initialized
+Successfully closed port
+missed_periods                       0
+errors                               0
+wrote /home/user/magpie_bw/results/track_s0_t200.json.gz
+exit 0
+=== 12:42:30 python3 /home/user/magpie_bw/bench/ax12_bench.py track --allow-motion --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --speed 0 --torque 1023 --center 50 --amplitude 20 --freqs 0.5 1 2 4 --out /home/user/magpie_bw/results/track_s0_t1023_a20.json.gz --label track D: speed 0, torque 1023, 20 mm amplitude
+Succeeded to open the port
+Succeeded to change the baudrate
+Eflesh sensors not initialized
+Successfully closed port
+missed_periods                       81
+errors                               27
+wrote /home/user/magpie_bw/results/track_s0_t1023_a20.json.gz
+exit 0
+=== 12:43:05 python3 /home/user/magpie_bw/bench/ax12_bench.py squeeze --allow-motion --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --reps 1 --squeeze-torques 100 200 --out /home/user/magpie_bw/results/squeeze_noobject.json.gz --label squeeze without an object: contact check
+Succeeded to open the port
+Succeeded to change the baudrate
+torque 100 rep 0: end positions 570 442, loads 0 64, overload False, registers after {'torque_limit': [100, 100], 'torque_enable': [1, 1]}
+torque 200 rep 0: end positions 572 442, loads 8 0, overload False, registers after {'torque_limit': [200, 200], 'torque_enable': [1, 1]}
+Successfully closed port
+closed_goals                         (573, 442)
+start_goals                          (472, 529)
+wrote /home/user/magpie_bw/results/squeeze_noobject.json.gz
+exit 0
+phase3 done 12:43:19
