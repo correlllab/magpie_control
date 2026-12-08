@@ -158,7 +158,7 @@ def test_services_topics_and_action_keep_their_names_and_types(ros):
 
 def test_startup_writes_the_default_speed_and_torque_limit_and_moves_nothing(ros):
     writes = {(entry[1], entry[2]): entry[3] for entry in ros.startup_log if entry[0] == 'write'}
-    assert writes[(1, 32)] == writes[(2, 32)] == 100      # moving speed
+    assert writes[(1, 32)] == writes[(2, 32)] == 0        # moving speed: speed control off
     assert writes[(1, 34)] == writes[(2, 34)] == 600      # torque limit
     assert not [entry for entry in ros.startup_log if entry[0] == 'sync_write' or entry[1:3] == (1, 30)]
 
@@ -169,6 +169,10 @@ def test_startup_finds_no_board_table_at_38400_baud_and_keeps_the_launch_angles(
     assert Ax12.portHandler.getBaudRate() == 1_000_000
     gripper = ros.node.gripper
     assert (gripper.Finger1theta_min, gripper.Finger2theta_max) == (86.6, 211.4)
+
+
+def test_state_is_published_at_50_hz_by_default(ros):
+    assert ros.node.timer.timer_period_ns == 20_000_000
 
 
 def test_open_and_close_send_one_sync_write_each_within_golems_timeout(ros, bus):
@@ -234,7 +238,7 @@ def test_reset_parameters_writes_the_node_defaults_and_opens(ros, bus):
     bus.log.clear()
     response, _ = ros.golem.call(Trigger, 'reset_parameters')
     assert response.success
-    assert words(bus, 34) == [600, 600] and words(bus, 32) == [100, 100]
+    assert words(bus, 34) == [600, 600] and words(bus, 32) == [0, 0]
     assert sync_goals([e for e in bus.log if e[0] == 'sync_write'][-1]) == {1: OPEN[0], 2: OPEN[1]}
 
 

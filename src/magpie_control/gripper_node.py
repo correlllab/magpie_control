@@ -47,14 +47,18 @@ class GripperNode(Node):
         self.declare_parameter('auto_detect_port', True)
         self.declare_parameter('port', '/dev/ttyUSB0')
         self.declare_parameter('use_eflesh', False)
-        self.declare_parameter('default_speed', 100)
+        # Moving speed at startup and after reset_parameters and reset_overload. 0 turns the
+        # servos' speed control off, so each move runs at the servo's top speed; 100, the earlier
+        # default, is about 11 rpm. At speed 0 and torque limit 600 a 4 Hz, 20 mm sine kept the
+        # supply at or above 11.0 V on the bench; at 800 it fell to 7.2 V.
+        self.declare_parameter('default_speed', 0)
         # Torque limit at startup and after reset_parameters: 600 gives 12.8 N per finger by
         # Gripper.load_to_N (200, the earlier default, gave 3.5 N). set_force replaces it.
         self.declare_parameter('default_torque', 600)
-        # Rate of the state timer, which reads both servos and publishes gripper/state.
-        # 10 Hz as before. The node publishes 100 Hz, but on the bench Python subscribers
-        # that spin a MultiThreadedExecutor received only 47 to 99 Hz of a 100 Hz topic.
-        self.declare_parameter('state_rate_hz', 10.0)
+        # Rate of the state timer, which reads both servos and publishes gripper/state; 10 Hz
+        # before. The node sustains 100 Hz, but on the bench Python subscribers that spin a
+        # MultiThreadedExecutor received only 47 to 99 Hz of a 100 Hz topic.
+        self.declare_parameter('state_rate_hz', 50.0)
 
         # Per-gripper finger angle limits (degrees). Floats so per-gripper
         # calibration can use sub-degree precision. Defaults match the

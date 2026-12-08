@@ -1,0 +1,32 @@
+[INFO] [launch]: All log files can be found below /home/unitree/.ros/log/2026-12-08-11-55-49-876496-unitree-hi-2-pc4-5179
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [gripper_node-1]: process started with pid [5181]
+[INFO] [gripper_node-2]: process started with pid [5183]
+[gripper_node-2] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-2]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-1] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-1]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-2] 1796756150.251696 [96] gripper_no: selected interface "lo" is not multicast-capable: disabling multicast
+[gripper_node-1] 1796756150.260074 [96] gripper_no: selected interface "lo" is not multicast-capable: disabling multicast
+[gripper_node-2] [0m[INFO] [1796756150.282197993] [right.gripper_node]: Initializing gripper...[0m
+[gripper_node-2] Succeeded to open the port
+[gripper_node-1] [0m[INFO] [1796756150.290580472] [left.gripper_node]: Initializing gripper...[0m
+[gripper_node-1] Succeeded to open the port
+[gripper_node-2] Succeeded to change the baudrate
+[gripper_node-2] Eflesh sensors not initialized
+[gripper_node-1] Succeeded to change the baudrate
+[gripper_node-1] Eflesh sensors not initialized
+[gripper_node-2] [0m[INFO] [1796756150.531917369] [right.gripper_node]: No calibration stored on the board at ID 200; finger angles from the launch parameters[0m
+[gripper_node-2] [0m[INFO] [1796756150.532135675] [right.gripper_node]: Gripper initialized successfully[0m
+[gripper_node-1] [0m[INFO] [1796756150.535666353] [left.gripper_node]: No calibration stored on the board at ID 200; finger angles from the launch parameters[0m
+[gripper_node-1] [0m[INFO] [1796756150.536006877] [left.gripper_node]: Gripper initialized successfully[0m
+[gripper_node-2] [0m[INFO] [1796756150.544273180] [right.gripper_node]: Gripper Node initialized, state at 10 Hz[0m
+[gripper_node-1] [0m[INFO] [1796756150.544533166] [left.gripper_node]: Gripper Node initialized, state at 10 Hz[0m
+[gripper_node-1] [0m[INFO] [1796756157.912309248] [left.gripper_node]: Setting gripper position to 106.00 mm[0m
+[gripper_node-1] [0m[INFO] [1796756158.992715727] [left.gripper_node]: Setting gripper force limit to 15.00 N (torque=341)[0m
+[gripper_node-1] [0m[INFO] [1796756165.004913067] [left.gripper_node]: Setting gripper position to 50.00 mm[0m
+[gripper_node-1] [0m[INFO] [1796756165.352967296] [left.gripper_node]: Setting gripper position to 106.00 mm[0m
+[gripper_node-2] [0m[INFO] [1796756166.599340817] [right.gripper_node]: Setting gripper position to 106.00 mm[0m
+[gripper_node-2] [0m[INFO] [1796756167.685777644] [right.gripper_node]: Setting gripper force limit to 15.00 N (torque=341)[0m
+[gripper_node-2] [0m[INFO] [1796756173.698157336] [right.gripper_node]: Setting gripper position to 50.00 mm[0m
+[gripper_node-2] [0m[INFO] [1796756174.075902908] [right.gripper_node]: Setting gripper position to 106.00 mm[0m

@@ -1,0 +1,67 @@
+[INFO] [launch]: All log files can be found below /home/unitree/.ros/log/2026-12-08-12-09-40-040248-unitree-hi-2-pc4-9203
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [gripper_node-1]: process started with pid [9205]
+[INFO] [gripper_node-2]: process started with pid [9207]
+[gripper_node-2] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-2]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-1] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-1]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-2] 1796756980.437054 [96] gripper_no: selected interface "lo" is not multicast-capable: disabling multicast
+[gripper_node-1] 1796756980.437086 [96] gripper_no: selected interface "lo" is not multicast-capable: disabling multicast
+[gripper_node-2] [0m[INFO] [1796756980.466042320] [right.gripper_node]: Initializing gripper...[0m
+[gripper_node-2] Succeeded to open the port
+[gripper_node-1] [0m[INFO] [1796756980.470337121] [left.gripper_node]: Initializing gripper...[0m
+[gripper_node-1] Succeeded to open the port
+[gripper_node-2] Succeeded to change the baudrate
+[gripper_node-2] Eflesh sensors not initialized
+[gripper_node-1] Succeeded to change the baudrate
+[gripper_node-2] [0m[INFO] [1796756980.539837922] [right.gripper_node]: Gripper initialized successfully[0m
+[gripper_node-1] Eflesh sensors not initialized
+[gripper_node-1] [0m[INFO] [1796756980.543814830] [left.gripper_node]: Gripper initialized successfully[0m
+[gripper_node-2] [0m[INFO] [1796756980.544450643] [right.gripper_node]: Gripper Node initialized[0m
+[gripper_node-1] [0m[INFO] [1796756980.548317834] [left.gripper_node]: Gripper Node initialized[0m
+[gripper_node-1] [0m[INFO] [1796756988.071431605] [left.gripper_node]: Setting gripper position to 106.00 mm[0m
+[gripper_node-1] [RxPacketError] Angle limit error!
+[gripper_node-1] [RxPacketError] Angle limit error!
+[gripper_node-1] [0m[INFO] [1796756989.715436549] [left.gripper_node]: Setting gripper force limit to 15.00 N (torque=150)[0m
+[gripper_node-1] [0m[INFO] [1796756995.727602190] [left.gripper_node]: Setting gripper position to 50.00 mm[0m
+[gripper_node-1] [0m[INFO] [1796756997.168478502] [left.gripper_node]: Setting gripper position to 106.00 mm[0m
+[gripper_node-1] [RxPacketError] Angle limit error!
+[gripper_node-1] [RxPacketError] Angle limit error!
+[gripper_node-2] [0m[INFO] [1796756999.817259595] [right.gripper_node]: Setting gripper position to 106.00 mm[0m
+[gripper_node-2] [0m[INFO] [1796757001.340258233] [right.gripper_node]: Setting gripper force limit to 15.00 N (torque=150)[0m
+[gripper_node-2] [0m[INFO] [1796757007.352204389] [right.gripper_node]: Setting gripper position to 50.00 mm[0m
+[gripper_node-2] [0m[INFO] [1796757008.803342016] [right.gripper_node]: Setting gripper position to 106.00 mm[0m
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [gripper_node-2]: sending signal 'SIGINT' to process[gripper_node-2]
+[INFO] [gripper_node-1]: sending signal 'SIGINT' to process[gripper_node-1]
+[gripper_node-2] [0m[INFO] [1796757011.269142521] [right.gripper_node]: Shutting down Gripper Node...[0m
+[gripper_node-2] Failed to publish log message to rosout: publisher's context is invalid, at ./src/rcl/publisher.c:389
+[gripper_node-1] [0m[INFO] [1796757011.269577745] [left.gripper_node]: Shutting down Gripper Node...[0m
+[gripper_node-1] Failed to publish log message to rosout: publisher's context is invalid, at ./src/rcl/publisher.c:389
+[gripper_node-1] Traceback (most recent call last):
+[gripper_node-1]   File "/home/unitree/GOLEM/core_ws/install/magpie_control/lib/magpie_control/gripper_node", line 33, in <module>
+[gripper_node-1]     sys.exit(load_entry_point('magpie-control', 'console_scripts', 'gripper_node')())
+[gripper_node-1]   File "/home/unitree/GOLEM/core_ws/build/magpie_control/src/magpie_control/gripper_node.py", line 337, in main
+[gripper_node-1]     rclpy.shutdown()
+[gripper_node-1]   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 126, in shutdown
+[gripper_node-1]     _shutdown(context=context)
+[gripper_node-1]   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/utilities.py", line 58, in shutdown
+[gripper_node-1]     return context.shutdown()
+[gripper_node-1]   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/context.py", line 102, in shutdown
+[gripper_node-1]     self.__context.shutdown()
+[gripper_node-1] rclpy._rclpy_pybind11.RCLError: failed to shutdown: rcl_shutdown already called on the given context, at ./src/rcl/init.c:241
+[gripper_node-2] Traceback (most recent call last):
+[gripper_node-2]   File "/home/unitree/GOLEM/core_ws/install/magpie_control/lib/magpie_control/gripper_node", line 33, in <module>
+[gripper_node-2]     sys.exit(load_entry_point('magpie-control', 'console_scripts', 'gripper_node')())
+[gripper_node-2]   File "/home/unitree/GOLEM/core_ws/build/magpie_control/src/magpie_control/gripper_node.py", line 337, in main
+[gripper_node-2]     rclpy.shutdown()
+[gripper_node-2]   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 126, in shutdown
+[gripper_node-2]     _shutdown(context=context)
+[gripper_node-2]   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/utilities.py", line 58, in shutdown
+[gripper_node-2]     return context.shutdown()
+[gripper_node-2]   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/context.py", line 102, in shutdown
+[gripper_node-2]     self.__context.shutdown()
+[gripper_node-2] rclpy._rclpy_pybind11.RCLError: failed to shutdown: rcl_shutdown already called on the given context, at ./src/rcl/init.c:241
+[ERROR] [gripper_node-2]: process has died [pid 9207, exit code 1, cmd '/home/unitree/GOLEM/core_ws/install/magpie_control/lib/magpie_control/gripper_node --ros-args -r __node:=gripper_node -r __ns:=/right --params-file /tmp/launch_params_lchohzf7'].
+[ERROR] [gripper_node-1]: process has died [pid 9205, exit code 1, cmd '/home/unitree/GOLEM/core_ws/install/magpie_control/lib/magpie_control/gripper_node --ros-args -r __node:=gripper_node -r __ns:=/left --params-file /tmp/launch_params_e0m6xi0n'].
