@@ -13,6 +13,7 @@ import atexit
 import base64
 import html
 import io
+import json
 import math
 import os
 import re
@@ -27,6 +28,7 @@ import numpy as np  # noqa: E402
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import analysis as A  # noqa: E402
+import hold_summary as HS  # noqa: E402
 
 HAND_DOCS = Path(os.environ.get('HAND_DOCS', Path.home() / 'Programs/hand/scripts/docs'))
 sys.path.insert(0, str(HAND_DOCS))
@@ -138,7 +140,7 @@ def fig_bus(b):
 
 # ------------------------------------------------------------------ sections
 
-def lede(c, loops, tab, rm, a_x, b_x):
+def lede(c, loops, tab, rm, a_x, b_x, holds):
     hold = next(r for r in loops if r['name'] == 'loop_branch_hold_rdt0_100hz_600s')
     br250, br0 = c[('branch', 250)], c[('branch', 0)]
     assert hold['missed'] == 0 and hold['errors'] == 0
@@ -152,9 +154,11 @@ def lede(c, loops, tab, rm, a_x, b_x):
         f"{tab[(100, 200, 30.0)]['slew_deg_s'] * 0.01:.2f}° per 10 ms at speed 100 and torque limit 200 and "
         f"{tab[(0, 1023, 30.0)]['slew_deg_s'] * 0.01:.1f}° at torque limit 1023. A 5 mm aperture sine was followed "
         f"with a gain above 0.71 up to {a_x:.1f} Hz at those limits and up to {b_x:.1f} Hz at torque limit "
-        f"1023. The node's services and topics keep their names and types, and GOLEM's sequence of service calls "
-        f"ran on the gripper without a failure. Its state stays at 10 Hz by default, and a new topic streams "
-        f"aperture goals.")
+        f"1023. The node's services and topics keep their names and types. On both grippers of the lab's Unitree "
+        f"H1-2, GOLEM's sequence of service calls ran without a failure (Section 9). During its grip-hold ticks the "
+        f"force estimate was {holds['c15']:.1f} N per finger at GOLEM's 15 N, against {holds['m15']:.1f} N with "
+        f"origin/main. By default the node now publishes its state at 50 Hz with no speed limit, and aperture goals "
+        f"can be streamed on a new topic.")
 
 
 def terms():
@@ -194,7 +198,7 @@ def terms():
                          "By the AX-12A manual the stall torque is 1.5 N·m at 12 V. The node's default was 200 until "
                          "commit 7eb04f3 and is 600 since."),
         ('Moving speed', "register 32: one unit is 0.111 rpm (0.666 °/s); 0 removes the limit. The node's "
-                         "default is 100 (66.6 °/s)."),
+                         "default was 100 (66.6 °/s) until commit ae739ff and is 0 since."),
         ('Step response metrics', "a step is a change of both goals by one SYNC_WRITE. It is sampled by "
                                   "back-to-back state reads, one sample of both servos every 1.0 to 2.0 ms (median "
                                   "1.4 ms). The dead time is the time of the first sample at least 2 ticks (0.59°) "
@@ -211,6 +215,25 @@ def terms():
                           r"after the first period. The gain is \(G = \sqrt{\alpha^2+\beta^2}/A\), the phase "
                           r"\(\varphi = \operatorname{atan2}(\beta, \alpha)\) in degrees (negative is a lag) and the "
                           r"delay \(\tau = -\varphi/(360 f)\)."),
+        ('origin/main', "commit f215020 of correlllab/magpie_control, the main branch before pull requests 4 and 5 "
+                        "were merged as 3208df6 and f3743e5 on 2026-12-08. GOLEM pins it as its submodule."),
+        ('H1-2 and pc4', "the lab's Unitree H1-2 humanoid, which has a MAGPIE gripper on each arm, and its onboard "
+                         "computer pc4 (kernel 6.5.2-rt8, Python 3.10.12, dynamixel-sdk 3.7.31)."),
+        ('State rate', f"messages of {code('gripper/state')} received by the client per second. In Section 9 it "
+                       "is the number of messages less one over the time from the first to the last."),
+        ('Force request', f"the value in N passed to the {code('set_force')} service. {code('Gripper.set_force')} "
+                          f"converts half of it, capped at 16.1 N, to each finger's torque limit with "
+                          f"{code('Gripper.N_to_load')}: 15 N gives 341 and 25.7 N gives 601."),
+        ('Force estimate', f"the {code('force')} field of {code('gripper/state')} in N per finger: the mean over the "
+                           f"two fingers of {code('Gripper.load_to_N')} of the present load. A present load of 600 "
+                           f"gives 12.83 N."),
+        ('Grip-hold tick', f"one step of GOLEM's grip-hold loop at 5 Hz ({code('golem_skills/base.py')}): a "
+                           f"{code('reset_overload')} call, then a {code('close')} call, each with a timeout of "
+                           f"0.15 s. A hold is the time from the first {code('reset_overload')} call to the start of "
+                           f"the {code('set_position')} call that ends the ticks."),
+        ('Overload errors logged', f"the lines {code('[RxPacketError] Overload error!')} in the node's log. "
+                                   f"{code('Ax12.check_error')} prints the dynamixel-sdk's message for every status "
+                                   f"packet that has an error bit set."),
     ]
     return '<dl>' + ''.join(f'<dt>{k}</dt><dd>{v}</dd>' for k, v in items) + '</dl>'
 
@@ -231,7 +254,8 @@ def changes():
         (code('gripper/command_aperture'), code('gripper_node.py'), 'one SYNC_WRITE per message',
          f'new topic, {code("std_msgs/Float64")} in mm; each value is sent on arrival'),
         (code('state_rate_hz'), code('gripper_node.py'), '',
-         'new parameter, the rate of the state timer; default 10 Hz, the rate before'),
+         'new parameter, the rate of the state timer; default 10 Hz, the rate before, and 50 Hz since commit '
+         'ae739ff'),
         (code('dxl_setup timing'), code('dxl_setup.py'), '',
          'prints and sets the return delay of each servo'),
     ]
@@ -250,20 +274,22 @@ def changes():
         f"send their two goals in one packet. {code('set_force')} converts newtons with "
         f"{code('Gripper.set_force')}, so 15 N gives a torque limit of 341, where the factor of 10 gave 150. "
         f"{code('reset_overload')} restores the limit set last, where it wrote 200. "
-        f"{code('tests/grasp_hold.py')} keeps a grasp at a set force (Section 9, item 1). Commit 7eb04f3 raises "
+        f"{code('tests/grasp_hold.py')} keeps a grasp at a set force (Section 10, item 1). Commit 7eb04f3 raises "
         f"the node's default torque limit from 200 to 600, 12.8 N per finger by {code('Gripper.load_to_N')}. It "
         f"also makes {code('reset_parameters')} write the node's {code('default_speed')} and "
         f"{code('default_torque')}, and {code('reset_overload')} the node's {code('default_speed')} with the limit "
-        f"set last. {code('tests/test_gripper_node.py')} (2b73a44) starts the node over a "
-        f"simulated bus and calls its services as GOLEM does.</p>"
+        f"set last. Commit ae739ff lowers the default moving speed from 100 to 0, which removes the speed limit, "
+        f"and raises the default state rate from 10 to 50 Hz. {code('tests/test_gripper_node.py')} (2b73a44) "
+        f"starts the node over a simulated bus and calls its services as GOLEM does.</p>"
         f"<p>GOLEM pins this repository as the submodule {code('core_ws/src/magpie_control')} at f215020, the "
         f"base of this branch. Its {code('golem_bringup/launch/h12/h12_grippers.launch.py')} starts one node per "
         f"arm under {code('/left')} and {code('/right')}, with the port and calibration parameters. Its skills "
         f"({code('golem_skills/base.py')}) call {code('set_position')}, {code('set_force')}, {code('open')}, "
         f"{code('close')} and {code('reset_overload')}, and read {code('position')} from {code('state')}. "
         f"Their names, types and parameters did not change; their behaviour changed as the previous paragraph "
-        f"describes. With the default {code('state_rate_hz')} GOLEM receives the state at 10 Hz as before. "
-        f"GOLEM's sequence of calls ran against the node on wxie-pc without a failure (Section 7, Table 7.2).</p>")
+        f"describes. GOLEM's sequence of calls ran against the node without a failure on wxie-pc (Section 7, "
+        f"Table 7.2) and on the H1-2 (Section 9). <a href=\"{GOLEM_PR}\">correlllab/GOLEM#97</a> moves the "
+        f"submodule to f3743e5, the merge of both pull requests.</p>")
 
 
 def bus_section(b):
@@ -517,7 +543,8 @@ def step_section(records, tab, upd):
         f"<p>The torque limit set the speed of the fingers. Without a speed limit the crank slewed at "
         f"{s0[100]['slew_deg_s']:.0f}, {s0[200]['slew_deg_s']:.0f}, {s0[400]['slew_deg_s']:.0f} and "
         f"{s0[1023]['slew_deg_s']:.0f} °/s at torque limits 100, 200, 400 and 1023 (Table 4.1, Figure 4.1b). "
-        f"That is about 0.3 °/s per unit of torque limit. With moving speed 100, the node's default, the slew "
+        f"That is about 0.3 °/s per unit of torque limit. With moving speed 100, the node's default until commit "
+        f"ae739ff, the slew "
         f"speed was {min(sp[t]['slew_deg_s'] for t in STEP_TORQUES[1:]):.0f} to "
         f"{max(sp[t]['slew_deg_s'] for t in STEP_TORQUES[1:]):.0f} °/s at torque limits 200 to 1023 and "
         f"{sp[100]['slew_deg_s']:.0f} °/s at 100 (Figure 4.1c). At speed 100 and torque limit 200, the node's "
@@ -643,19 +670,21 @@ def force_section(tab, sq, torque_test):
         f"the bench, a write of the moving speed, of the torque limit or of a goal position each turned the torque "
         f"back on ({torque_test}). GOLEM's grip-hold loop makes such writes every 200 ms while an object is held "
         f"({code('GRIP_HOLD_RATE_HZ = 5.0')} in {code('golem_skills/base.py')}). It calls "
-        f"{code('reset_overload')}, which writes the torque limit 200 ({code('Gripper.default_parameters')}), the "
-        f"moving speed 100 and the compliance settings, and then {code('close')}.</p>"
+        f"{code('reset_overload')} and then {code('close')}. On origin/main {code('reset_overload')} writes the "
+        f"torque limit 200 ({code('Gripper.default_parameters')}), the moving speed 100 and the compliance "
+        f"settings.</p>"
         f"<p>On origin/main the force limit that GOLEM requests is replaced by that write. {code('set_force')} "
         f"maps newtons to the torque limit by a factor of 10, so GOLEM's {code('GRIP_FORCE_N = 15.0')} sets 150. "
         f"Within 200 ms of the close the hold loop has written 200. During a hold the servos therefore push with "
         f"up to 20 % of their maximum torque, whatever value {code('set_force')} wrote. {code('close')} commands "
         f"each finger 4° short of its closed stop. In this branch {code('set_force')} uses "
         f"{code('Gripper.set_force')} and {code('reset_overload')} restores its limit, so GOLEM's 15 N gives 341 "
-        f"through a hold.</p>"
+        f"through a hold (measured on the H1-2 in Section 9).</p>"
         f"<p>Without an object between the pads, the {code('squeeze')} command of {code('ax12_bench.py')} closed "
         f"both fingers toward the closed stops of the calibration (goals {sq['closed_goals'][0]} and "
-        f"{sq['closed_goals'][1]}). They ended at {end}, without an overload alarm. A stall on an object is item 2 "
-        f"of Section 9. The load register, which a grip check reads, refreshes every 131 ms (Section 4).</p>")
+        f"{sq['closed_goals'][1]}). They ended at {end}, without an overload alarm. A stall on a rigid block is "
+        f"item 2 of Section 10, and holds of a soft object on the H1-2 are in Section 9. The load register, which "
+        f"a grip check reads, refreshes every 131 ms (Section 4).</p>")
 
 
 def ros_section(rm, r10, r100, subs, cpu, trk):
@@ -679,7 +708,7 @@ def ros_section(rm, r10, r100, subs, cpu, trk):
         ('set_position round trip, 5 mm, range (ms)', span(rm), dash, span(r100)),
         ('Node CPU, 30 s idle (cores)', f"{cpu['origin_main']:.3f}", dash, f"{cpu['branch']:.3f}"),
     ]
-    tab = table(['Measurement', 'origin/main', 'Branch, state at 10 Hz (default)', 'Branch, state at 100 Hz'],
+    tab = table(['Measurement', 'origin/main', 'Branch, state at 10 Hz', 'Branch, state at 100 Hz'],
                 rows, num=(1, 2, 3),
                 caption='Table 7.1. gripper_node on wxie-pc at return delay 0, with the gripper\'s calibration, '
                         'and a single-threaded subscriber. The service ranges exclude the first call, which moved '
@@ -690,7 +719,8 @@ def ros_section(rm, r10, r100, subs, cpu, trk):
         f"<p>The nodes were started with the calibration of the wxie-pc gripper and checked with "
         f"{code('ros_check.py')} (ROS 2 Humble, domain 87, localhost only), which spins a single-threaded "
         f"executor. origin/main published {code('gripper/state')} at {rm['idle']['rate_hz']:.2f} Hz. The branch "
-        f"published {r10['idle']['rate_hz']:.2f} Hz with the default {code('state_rate_hz')} and "
+        f"published {r10['idle']['rate_hz']:.2f} Hz with {code('state_rate_hz')} at 10 Hz, its default until "
+        f"commit ae739ff, and "
         f"{r100['idle']['rate_hz']:.2f} Hz with {code('state_rate_hz:=100')}: {r100['idle']['n']:,} messages in "
         f"30 s, none more than {r100['idle']['gap_max_ms']:.0f} ms after the one before (Table 7.1). The "
         f"{code('set_position')} service took a median of {rm['service']['median_ms']:.0f} ms on origin/main and "
@@ -701,7 +731,7 @@ def ros_section(rm, r10, r100, subs, cpu, trk):
         + and_join(f"{s['gain']:.2f}" for s in s100) + " at " + and_join(f"{s['f']:g}" for s in s100)
         + f" Hz, fitted to the 100 Hz state (Figure 5.1). The gains differ from those of bench setting A, speed "
         f"100 and torque limit 200, by at most {dgain:.3f}, and the phases by at most {dphase:.1f}°. "
-        f"With the state at the default 10 Hz the gains were " + and_join(f"{s['gain']:.2f}" for s in s10)
+        f"With the state at 10 Hz the gains were " + and_join(f"{s['gain']:.2f}" for s in s10)
         + f", fitted to {min(s['n_state'] for s in s10)} to {max(s['n_state'] for s in s10)} state messages per "
         f"frequency.</p>")
     if subs:
@@ -714,8 +744,9 @@ def ros_section(rm, r10, r100, subs, cpu, trk):
             f"Single-threaded subscribers received " + and_join(sorted({f"{r['rate_hz']:.2f}" for r in one}))
             + f" Hz in each of two runs, with no gap longer than {max(r['gap_max_ms'] for r in one):.1f} ms. During the "
             f"ROS checks another process kept one of the 16 cores of wxie-pc busy. GOLEM's skills node spins an "
-            f"8-thread {code('MultiThreadedExecutor')} and subscribes to the state of both grippers, so the default "
-            f"state rate stays at 10 Hz.</p>")
+            f"8-thread {code('MultiThreadedExecutor')} and subscribes to the state of both grippers. Commit ae739ff "
+            f"sets the default state rate to 50 Hz. On the H1-2 a client that spins a "
+            f"{code('MultiThreadedExecutor')} received that rate in full between service calls (Section 9).</p>")
     return text + tab + golem_sequence_text()
 
 
@@ -737,19 +768,306 @@ def golem_sequence_text():
     return (
         f"<p>{code('golem_sequence.py')} called the services of a running node in the order and with the "
         f"timeouts of {code('golem_skills/base.py')}: {code('set_position')} 106 mm at speed 1.0, "
-        f"{code('set_force')} 15 N and {code('close')}, a settle of 1 s, then 25 grip-hold ticks at 5 Hz of "
+        f"{code('set_force')} 15 N and {code('close')}, a wait of 1 s, then 25 grip-hold ticks at 5 Hz of "
         f"{code('reset_overload')} and {code('close')} with a timeout of 0.15 s each, and finally "
         f"{code('set_position')} 50 mm and 106 mm. The node ran from commit 9d9b373 of pull request 5, which "
         f"contains this branch up to 2b73a44. All {len(calls)} calls succeeded (Table 7.2). The longest of the "
         f"{len(hold)} calls of the grip-hold ticks took {max(c['seconds'] for c in hold) * 1e3:.1f} ms. "
         f"{code('set_position')} to 50 mm returned "
-        f"after {sp[50.0]['seconds'] * 1e3:.0f} ms at {sp[50.0]['actual_position']:.2f} mm. No object was held, "
-        f"so no overload occurred; the recovery from an overload ran on the simulated bus "
-        f"({code('tests/test_gripper_node.py')}).</p>{tab}"
+        f"after {sp[50.0]['seconds'] * 1e3:.0f} ms at {sp[50.0]['actual_position']:.2f} mm. There was no object "
+        f"between the pads, and no overload occurred. The recovery from an overload ran on the simulated bus "
+        f"({code('tests/test_gripper_node.py')}), and on the H1-2 with an object (Section 9).</p>{tab}"
         f"<p>The client aborted at exit, after it had written its results, because its executor thread was still "
         f"running ({code('terminate called without an active exception')} in {code('runs/phase12_golem.log')}). "
         f"{code('golem_sequence.py')} now joins that thread before it shuts down. Against the node on the "
         f"simulated bus it then exited with status 0.</p>")
+
+
+# ------------------------------------------------------------------ the two grippers of the H1-2 (2026-12-08)
+
+H12 = HERE / 'data' / 'phase13_h12'
+SIDES = ('left', 'right')
+GOLEM_PR = 'https://github.com/correlllab/GOLEM/pull/97'
+SEQ_RUNS = ('main_factory', 'pr5_factory', 'main_v2', 'pr5_v2', 'main_v2_rd0', 'pr5_v2_rd0', 'ccd7d26_v2_rd0')
+# Hold runs in the order they were made: file, driver, torque limit during the hold, length of the hold in s.
+HOLDS = (('hold_left_main_v2_rd0_15N', 'origin/main', 200, 5),
+         ('hold_left_ccd7d26_v2_rd0_15N', 'ccd7d26', 341, 5),
+         ('hold_left_ccd7d26_v2_rd0_25.7N', 'ccd7d26', 601, 5),
+         ('hold_left_ccd7d26_v2_rd0_60s_25.7N', 'ccd7d26', 601, 60),
+         ('hold_left_ccd7d26_v2_rd0_60s_15N', 'ccd7d26', 341, 60))
+BAND_N = 0.15       # half-width of the band around the median force estimate of a hold
+
+
+def h12(name):
+    with open(H12 / f'{name}.json') as fh:
+        d = json.load(fh)
+    return d['results'] if name.startswith(('bus_', 'calls_')) else d
+
+
+def lr(f, fmt='{:.2f}'):
+    """'left / right': a function of the side, formatted for each gripper."""
+    return ' / '.join(fmt.format(f(s)) for s in SIDES)
+
+
+def hold_window(d):
+    """The state messages of the grip-hold ticks, from the first reset_overload call to the set_position call
+    (50 mm) that ends them, and the window's start and end. golem_sequence.py times the states from the start of
+    its first call, as hold_summary.py does."""
+    t0 = d['calls'][0]['t']
+    r0 = next(c for c in d['calls'] if c['name'] == 'reset_overload')['t'] - t0
+    end = [c for c in d['calls'] if c['name'] == 'set_position'][1]['t'] - t0
+    return [x for x in d['states'] if r0 <= x[0] < end], r0, end
+
+
+def tick_rate(d):
+    """State rate during the grip-hold ticks: the messages less one over the time from the first to the last."""
+    states = hold_window(d)[0]
+    return (len(states) - 1) / (states[-1][0] - states[0][0])
+
+
+def overload_lines(name):
+    """Overload errors in a launch log. Only the left node (gripper_node-1), which closed on the object, printed
+    any."""
+    lines = [ln for ln in (H12 / f'launch_{name}.log').read_text().splitlines() if 'Overload error' in ln]
+    assert all(ln.startswith('[gripper_node-1]') for ln in lines), name
+    return len(lines)
+
+
+def sp_ms(d, i):
+    return [c for c in d['calls'] if c['name'] == 'set_position'][i]['seconds'] * 1e3
+
+
+def opens_mm(d):
+    return [c['actual_position'] for c in d['calls'] if c['name'] == 'set_position' and c['position'] == 106.0]
+
+
+def call_median(d, name):
+    return d['summary']['calls'][name]['median_ms']
+
+
+def dip(name, median):
+    """The interval of a hold in which the force estimate left the band around its median: first and last time
+    (s from the first grip-hold tick), lowest estimate, aperture range, and the travel of each finger from its
+    median over the second before the interval."""
+    states, r0, _ = hold_window(h12(name))
+    t = np.array([x[0] for x in states]) - r0
+    force = np.array([x[2] for x in states])
+    out = np.flatnonzero(np.abs(force - median) > BAND_N)
+    t1, t2 = t[out[0]], t[out[-1]]
+    inside = (t >= t1 - 0.2) & (t <= t2 + 0.2)
+    before = (t >= t1 - 1.2) & (t < t1 - 0.2)
+    left = np.array([x[4][0] for x in states])
+    right = np.array([x[4][1] for x in states])
+    ap = np.array([x[1] for x in states])
+    return {'t1': t1, 't2': t2, 'n': len(out), 'low': force[inside].min(), 'ap': (ap[inside].min(), ap[inside].max()),
+            'ap_before': float(np.median(ap[before])),
+            'left_in': float(np.median(left[before]) - left[inside].min()),
+            'right_out': float(right[inside].max() - np.median(right[before]))}
+
+
+def h12_numbers():
+    seq = {(v, s): h12(f'golem_{s}_{v}') for v in SEQ_RUNS for s in SIDES}
+    for d in seq.values():
+        assert len(d['calls']) == 55 and all(c['success'] for c in d['calls'])
+    holds = {}
+    for name, driver, limit, secs in HOLDS:
+        d = h12(name)
+        assert all(c['success'] for c in d['calls'])
+        states = hold_window(d)[0]
+        holds[name] = dict(HS.summarize(str(H12 / f'{name}.json')), driver=driver, limit=limit, seconds=secs,
+                           calls=len(d['calls']), overloads=overload_lines(name),
+                           temp=(states[0][3], max(x[3] for x in states)))
+    return seq, holds
+
+
+def fig_holds():
+    fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(6.4, 4.6), sharex=True)
+    for name, label, color in (('hold_left_ccd7d26_v2_rd0_60s_15N', '15 N', CAT[0]),
+                               ('hold_left_ccd7d26_v2_rd0_60s_25.7N', '25.7 N', CAT[1])):
+        states, r0, _ = hold_window(h12(name))
+        t = np.array([x[0] for x in states]) - r0
+        force = np.array([x[2] for x in states])
+        ap = np.array([x[1] for x in states])
+        ax1.plot(t, force, color=color, lw=1.0, label=label)
+        ax2.plot(t, ap, color=color, lw=1.0, label=label)
+        label_end(ax1, t[-1], force[-1], label)
+        label_end(ax2, t[-1], ap[-1], label)
+    ax1.set_xlim(0, 60)
+    ax1.set_ylim(0, 15)
+    ax1.set_ylabel('Force estimate (N per finger)')
+    ax2.set_ylabel('Aperture (mm)')
+    ax2.set_xlabel('Time since the first grip-hold tick (s)')
+    ax1.legend(title='Force request', loc='lower left', ncol=2)
+    fig.tight_layout()
+    return png(fig)
+
+
+def h12_section(seq, holds):
+    tags = ('factory', 'v2', 'v2_rd0')
+    bus = {(s, tag): h12(f'bus_{s}_{tag}') for s in SIDES for tag in tags}
+    calls = {(s, tag): h12(f'calls_{s}_{tag}') for s in SIDES for tag in tags}
+    n_bus = {v['summary']['n'] for r in bus.values() for v in r.values()}
+    n_calls = {r[k]['summary']['n'] for r in calls.values() for k in ('legacy_state_10_reads', 'read_state')}
+    assert len(n_bus) == 1 and len(n_calls) == 1
+    assert all(v['failures'] == 0 for r in list(bus.values()) + list(calls.values()) for v in r.values())
+
+    def med(d, key):
+        return d[key]['summary']['median_us'] / 1e3
+
+    rows = []
+    for src, key, label in ((bus, 'read2_position', 'Read of 2 bytes (present position)'),
+                            (bus, 'read11_state', 'State read of one servo (11 bytes)'),
+                            (bus, 'state_two_servos', 'Two-servo state read'),
+                            (calls, 'legacy_state_10_reads', 'Old state callback (10 reads)'),
+                            (calls, 'read_state', code('read_state()'))):
+        rows.append([label] + [lr(lambda s, src=src, key=key, tag=tag: med(src[(s, tag)], key)) for tag in tags])
+    tab1 = table(['Transaction', 'Sketch as found, return delay 500 µs (ms)',
+                  'Sketch of pull request 5, return delay 500 µs (ms)', 'Sketch of pull request 5, return delay 0 (ms)'],
+                 rows, num=(1, 2, 3),
+                 caption=f'Table 9.1. Median latency of transactions made back to back on pc4 with the servos idle '
+                         f'(ax12_bench.py bus and calls), left / right gripper. n = {n_bus.pop():,} per row of the '
+                         f'first three and {n_calls.pop()} per row of the last two; no transaction failed.')
+    shift = max(abs(src[(s, 'v2')][k]['summary']['median_us'] - src[(s, 'factory')][k]['summary']['median_us'])
+                for s in SIDES for src, k in ((bus, 'state_two_servos'), (calls, 'legacy_state_10_reads')))
+
+    cols = (('main_factory', 'origin/main, sketch as found, 500 µs'),
+            ('pr5_factory', '0398b32, sketch as found, 500 µs'),
+            ('main_v2_rd0', 'origin/main, sketch of pull request 5, 0 µs'),
+            ('ccd7d26_v2_rd0', 'ccd7d26, sketch of pull request 5, 0 µs'))
+
+    def row(label, f, fmt):
+        return [label] + [lr(lambda s, v=v: f(seq[(v, s)]), fmt) for v, _ in cols]
+
+    srows = [
+        row(f'{code("set_position")} 106 mm, first call (ms)', lambda d: sp_ms(d, 0), '{:.0f}'),
+        row(f'{code("set_position")} 50 mm (ms)', lambda d: sp_ms(d, 1), '{:.0f}'),
+        row(f'{code("set_position")} 106 mm, last call (ms)', lambda d: sp_ms(d, 2), '{:.0f}'),
+        row(f'{code("close")}, median (ms)', lambda d: call_median(d, 'close'), '{:.1f}'),
+        row(f'{code("reset_overload")}, median (ms)', lambda d: call_median(d, 'reset_overload'), '{:.1f}'),
+        row('State rate, whole sequence (Hz)', lambda d: d['summary']['state_rate_hz'], '{:.1f}'),
+        row('State rate, grip-hold ticks (Hz)', tick_rate, '{:.1f}'),
+        row('Aperture after the last open to 106 mm (mm)', lambda d: opens_mm(d)[-1], '{:.1f}'),
+    ]
+    tab2 = table(['Measurement, left / right gripper'] + [h for _, h in cols], srows, num=(1, 2, 3, 4),
+                 caption='Table 9.2. GOLEM\'s sequence of service calls (golem_sequence.py) on each gripper of the '
+                         'H1-2 without an object. A column gives the driver, the sketch on the boards and the return '
+                         'delay. Each run made 55 calls on each gripper, and none failed.')
+    pr_runs = [v for v in SEQ_RUNS if not v.startswith('main')]
+    main_runs = [v for v in SEQ_RUNS if v.startswith('main')]
+    moves = {k: [sp_ms(seq[(v, s)], i) for v in runs for s in SIDES for i in (1, 2)]
+             for k, runs in (('pr', pr_runs), ('main', main_runs))}
+    right_opens = {k: [a for v in runs for a in opens_mm(seq[(v, 'right')])]
+                   for k, runs in (('pr', pr_runs), ('main', main_runs))}
+    first_right = [sp_ms(seq[(v, 'right')], 0) for v in ('pr5_factory', 'pr5_v2', 'pr5_v2_rd0')]
+
+    hrows = []
+    for h in holds.values():
+        f = h['hold_force_n']
+        hrows.append([h['driver'], f"{h['force_request_n']:g}", f"{h['limit']}", f"{h['seconds']}", f"{f[1]:.2f}",
+                      f"{f[0]:.2f}", f"{h['hold_states_under_0_5_n']} of {h['hold_states']:,}",
+                      f"{h['hold_aperture_mm'][1]:.1f}", f"{h['overloads']}",
+                      f"{h['temp'][0]:.1f} to {h['temp'][1]:.1f}"])
+    tab3 = table(['Driver', 'Force request (N)', 'Torque limit in the hold', 'Hold (s)', 'Force estimate, median (N)',
+                  'Force estimate, lowest (N)', 'State messages under 0.5 N', 'Aperture, median (mm)',
+                  'Overload errors logged', 'Servo temperature, first to highest (°C)'], hrows,
+                 num=tuple(range(1, 10)),
+                 caption='Table 9.3. Holds of a soft object between the left gripper\'s pads, in the order of the runs '
+                         '(hold_summary.py). Each run is GOLEM\'s sequence with 25 grip-hold ticks (55 calls) or 300 '
+                         '(605 calls); no call failed. The temperature is the mean of the two servos.')
+    h = {(v['driver'], v['force_request_n'], v['seconds']): v for v in holds.values()}
+    m15, c15, c26 = h[('origin/main', 15.0, 5)], h[('ccd7d26', 15.0, 5)], h[('ccd7d26', 25.7, 5)]
+    l15, l26 = h[('ccd7d26', 15.0, 60)], h[('ccd7d26', 25.7, 60)]
+    d15 = dip('hold_left_ccd7d26_v2_rd0_60s_15N', l15['hold_force_n'][1])
+    d26 = dip('hold_left_ccd7d26_v2_rd0_60s_25.7N', l26['hold_force_n'][1])
+    n_pr = sum(len(seq[(v, s)]['calls']) for v in pr_runs for s in SIDES) + sum(
+        v['calls'] for v in holds.values() if v['driver'] == 'ccd7d26')
+    fig = figure(fig_holds(), 'Force estimate and aperture during two 60 s holds of a soft object',
+                 'Figure 9.1. Force estimate per finger and aperture during the 60 s holds of Table 9.3, one state '
+                 'message every 20 ms.')
+    rng = lambda xs, fmt='{:.0f}': f"{fmt.format(min(xs))} to {fmt.format(max(xs))}"  # noqa: E731
+    return (
+        f"<p>On 2026-12-08 the code of pull requests 4 and 5 ran on both grippers of the lab's Unitree H1-2, and none "
+        f"of the {n_pr:,} service calls made to its nodes failed. With the pull requests each {code('set_position')} "
+        f"call to 50 mm or back to 106 mm returned in {rng(moves['pr'])} ms, and with origin/main in "
+        f"{rng(moves['main'], '{:,.0f}')} ms (Table 9.2). During GOLEM's grip-hold ticks on an object the force "
+        f"estimate was {c15['hold_force_n'][1]:.1f} N per finger at GOLEM's force request of 15 N. With origin/main "
+        f"it was {m15['hold_force_n'][1]:.1f} N (Table 9.3). <a href=\"{GOLEM_PR}\">correlllab/GOLEM#97</a> moves "
+        f"GOLEM's submodule to f3743e5 and raises its request to 25.7 N, which gave {c26['hold_force_n'][1]:.1f} N "
+        f"per finger.</p>"
+        f"<p>Each gripper has an OpenRB-150 board and two AX-12A servos. In GOLEM's "
+        f"{code('h12_grippers.launch.py')} each board is named by its USB serial number, which ends in FF101F14 on "
+        f"the left gripper and FF052729 on the right. Every run was made on pc4 with {code('runs/phase13_h12.sh')}. "
+        f"GOLEM's launch file was started from a scratch workspace in ROS domain 96 with discovery on localhost "
+        f"only, and GOLEM's checkout on pc4 was left unchanged. The node ran from origin/main, from 0398b32 or from "
+        f"ccd7d26. 0398b32 was the head of pull request 5 before commit ae739ff changed the node's defaults, so its "
+        f"node published the state at 10 Hz and had a default moving speed of 100. The {code('src')}, {code('firmware')} and "
+        f"{code('tests')} directories of ccd7d26 equal those of f3743e5, the merge of both pull requests into "
+        f"main.</p>"
+        f"<p>The boards were found with a USB-to-Dynamixel sketch other than that of pull request 5, and the servos "
+        f"with the factory return delay of 500 µs. A two-servo state read then took "
+        f"{lr(lambda s: med(bus[(s, 'factory')], 'state_two_servos'))} ms on the left / right gripper (Table 9.1). "
+        f"The old state callback of origin/main took "
+        f"{lr(lambda s: med(calls[(s, 'factory')], 'legacy_state_10_reads'))} ms. With the sketch of pull request 5 "
+        f"these medians changed by at most {shift:.0f} µs. At return delay 0 they fell to "
+        f"{lr(lambda s: med(bus[(s, 'v2_rd0')], 'state_two_servos'))} ms and "
+        f"{lr(lambda s: med(calls[(s, 'v2_rd0')], 'legacy_state_10_reads'))} ms. All four servos have had return "
+        f"delay 0 since.</p>{tab1}"
+        f"<p>GOLEM's sequence of calls (Section 7) was run on each gripper with {code('golem_sequence.py')} (Table "
+        f"9.2). The moves of origin/main took as long at either return delay, because its {code('set_position')} "
+        f"sleeps 11 ms per servo tick of travel (Section 3). The time of the first call depends on where the previous "
+        f"run left the fingers, which was not recorded. The right gripper's first call took "
+        f"{rng(first_right)} ms in the three runs of 0398b32 and "
+        f"{sp_ms(seq[('ccd7d26_v2_rd0', 'right')], 0):.0f} ms with ccd7d26.</p>"
+        f"<p>The node publishes no state while a {code('set_position')} call runs. Over a whole sequence the state "
+        f"of ccd7d26 therefore arrived at "
+        f"{lr(lambda s: seq[('ccd7d26_v2_rd0', s)]['summary']['state_rate_hz'], '{:.1f}')} Hz, and during the "
+        f"grip-hold ticks at {lr(lambda s: tick_rate(seq[('ccd7d26_v2_rd0', s)]), '{:.1f}')} Hz. Its state "
+        f"timer runs at 50 Hz. {code('golem_sequence.py')} spins its subscriber in a {code('MultiThreadedExecutor')}. On "
+        f"wxie-pc such subscribers fell behind a 100 Hz topic (Section 7). Over 5 s without calls each node of "
+        f"ccd7d26 used 5 to 6 % of one core of pc4 (CPU time from {code('/proc/<pid>/stat')}).</p>"
+        f"<p>The left gripper's servos have angle limits of 301 to 580 and 440 to 721 ticks in EEPROM. The goals of "
+        f"origin/main for 106 mm, 284 and 763 ticks, lie outside them. Its node therefore logged four angle-limit "
+        f"errors per sequence, one per servo at each open, and the servos stopped at their limits. On the right "
+        f"gripper the goals of origin/main for 106 mm lie 5° and 9° past the calibrated open stops. The pull "
+        f"requests clamp each goal to the calibrated range. Over all runs the right gripper opened to "
+        f"{rng(right_opens['pr'], '{:.1f}')} mm with the pull requests and to {rng(right_opens['main'], '{:.1f}')} "
+        f"mm with origin/main.</p>{tab2}"
+        f"<p>For Table 9.3 a soft object was placed between the left gripper's pads. {code('golem_sequence.py')} "
+        f"then ran with {code('--force 15')}, GOLEM's request, or {code('--force 25.7')}, which gives torque limit "
+        f"601, next to the node's default of 600. With origin/main the force estimate during the hold was "
+        f"{m15['hold_force_n'][1]:.2f} N per finger, about the value at a present load of 200. That is the torque "
+        f"limit that its {code('reset_overload')} writes at every tick. With ccd7d26 the estimate was "
+        f"{c15['hold_force_n'][1]:.2f} N at 15 N and {c26['hold_force_n'][1]:.2f} N at 25.7 N, the values at "
+        f"torque limits 341 and 601.</p>"
+        f"<p>The node logged no overload error in the 5 s holds. In the 60 s holds it logged {l15['overloads']} at "
+        f"15 N and {l26['overloads']} at 25.7 N, and none of the {l15['calls']} calls of either hold failed. The "
+        f"force estimate stayed within {BAND_N} N of its median except in one interval of each 60 s hold (Figure "
+        f"9.1). At 15 N, from {d15['t1']:.2f} to {d15['t2']:.2f} s, it fell to {d15['low']:.2f} N, and the aperture "
+        f"rose from {d15['ap_before']:.1f} to {d15['ap'][1]:.1f} mm and returned. At 25.7 N, from {d26['t1']:.2f} "
+        f"to {d26['t2']:.2f} s, it fell to {d26['low']:.1f} N. In that interval the left finger moved inward by up "
+        f"to {d26['left_in']:.1f} mm and the right finger outward by up to {d26['right_out']:.1f} mm, as the object "
+        f"slid toward the right finger.</p>"
+        f"<p>The mean temperature of the two servos rose from {l26['temp'][0]:.1f} to {l26['temp'][1]:.1f} °C "
+        f"during the 60 s hold at 25.7 N. During the 60 s hold at 15 N, made after it, it rose from "
+        f"{l15['temp'][0]:.1f} to {l15['temp'][1]:.1f} °C. The temperature limit of the servos is 70 °C. The median "
+        f"aperture was {l15['hold_aperture_mm'][1] - l26['hold_aperture_mm'][1]:.1f} mm smaller at 25.7 N than at "
+        f"15 N. In the two holds at 15 N, before and after those at 25.7 N, it was "
+        f"{c15['hold_aperture_mm'][1]:.1f} and {l15['hold_aperture_mm'][1]:.1f} mm.</p>{tab3}{fig}"
+        f"<p>Both boards now run the sketch of pull request 5 (6d1ed93). Each stores its gripper's six finger angles "
+        f"from {code('h12_grippers.launch.py')} with the label {code('h12 left')} or {code('h12 right')}. The "
+        f"backups and the uploads were made with {code('openrb_flash.py')}, which passes {code('--port')} to bossac "
+        f"on every call. Without {code('--port')} bossac scans every serial port, and the robot's e-stop Arduino "
+        f"is on the same USB hub. Under GOLEM's launch file each node logged that the finger angles of the launch "
+        f"parameters agree with the board within 0.5°. In a swap test each node was started on its port with the "
+        f"other gripper's angles. It then logged one error that named all six angles and used the board's angles, "
+        f"which {code('ros2 param get')} returned. origin/main ran on the new sketch without a failed call.</p>"
+        f"<p>The sketch found on the boards could not be restored. The 1,200-baud touch that starts the bootloader "
+        f"erases the first 256-byte row of the running sketch ({code('cores/arduino/Reset.cpp')} of board package "
+        f"0.2.1). A backup read after the touch therefore lacks that row. The left board stayed in its bootloader "
+        f"until the new sketch was written with {code('openrb_flash.py --usb-port')}. The images of both boards, "
+        f"read after the touch, are identical ({code('data/phase13_h12/factory_sketch_after_touch.bin.gz')}). "
+        f"Beyond row 0 they differ in 11,450 bytes from the board package's {code('usb_to_dynamixel')} example "
+        f"built with package 0.2.1.</p>")
 
 
 def reads_at_rdt0(loops, step_meta_rows, trk):
@@ -809,20 +1127,15 @@ def future_section():
         "above 11 V at both limits, the voltage drops of Table 5.2 came from the supply." + cmd(
             f'python3 ax12_bench.py track --allow-motion --finger-angles {ang} --speed 0 --torque 1023 --center 50 '
             f'--amplitude 20 --steps 0 --freqs 4 --mark-led --out data/track_supply.json.gz'),
-        f"On the H1-2 robot, read the return delay of the left and right grippers in GOLEM's "
-        f"{code('h12_grippers.launch.py')} with {code('dxl_setup timing')} and set it to 0. Then run both nodes "
-        f"with {code('state_rate_hz:=100')}. Measure the CPU of the nodes on the robot computer and the age of the "
-        f"latest gripper state in GOLEM's skills node. If the state arrives late, keep 10 Hz.",
+        f"With <a href=\"{GOLEM_PR}\">correlllab/GOLEM#97</a> built on pc4, log the age of the latest gripper "
+        f"state of each arm in GOLEM's skills node at every grip-hold tick of a grasp. If the age stays under "
+        f"40 ms, two periods of the 50 Hz state, the skills node receives both grippers' state in time. Ages over "
+        f"100 ms falsify that, and {code('state_rate_hz:=10')} then restores the old rate.",
         f"Make {code('Ax12.read_state')} raise {code('Ax12CommError')} for a present "
         "load or speed above 2047 or a position above 1023. Then count such reads in the 20 mm tracking run. In "
         "a 10-minute run of a 2 mm sine centred where one finger crosses 511 and 512, count the positions that "
         "differ by 256 ticks from both neighbours. If such torn reads recur, re-read a position that jumps by 256 "
         "ticks.",
-        f"Re-pin GOLEM's submodule {code('core_ws/src/magpie_control')} to this branch, rebuild, start "
-        f"{code('h12_grippers.launch.py')} and run {code('golem_sequence.py --ns /left')} and "
-        f"{code('--ns /right')} with an object between the pads. If every hold call returns within 0.15 s and the "
-        f"state arrives at 10 Hz, the change works on the H1-2; a failed call or a hold call over 0.15 s falsifies "
-        f"that.",
         "Write firmware for the OpenRB-150 that reads both servos and sends their 22 state bytes in one USB "
         "transfer per cycle. Target: the state of both servos at 1 kHz with a p99 of 1 ms.",
     ]
@@ -837,16 +1150,29 @@ def files_section():
          'the builder and the numbers; python3 build_page.py rebuilds the page'),
         (f'{d}/ax12_bench.py', 'every bench measurement (info, bus, calls, loop, step, squeeze, track)'),
         (f'{d}/ros_check.py', 'the ROS checks of gripper_node'),
-        (f'{d}/golem_sequence.py', "GOLEM's sequence of service calls against a running node (Table 7.2)"),
+        (f'{d}/golem_sequence.py', "GOLEM's sequence of service calls against a running node (Tables 7.2, 9.2 "
+                                   "and 9.3)"),
+        (f'{d}/hold_summary.py', 'the numbers of each hold run (Table 9.3)'),
         (f'{d}/chunk_probe.py', 'state reads after an idle gap (Table 2.2)'),
+        (f'{d}/servo_state.py', "saves and restores the servos' RAM settings and position around a run"),
+        (f'{d}/openrb_flash.py', 'backs up or replaces the sketch of one OpenRB-150 with bossac, on its port only'),
         (f'{d}/runs/', 'the command line of every run on wxie-pc: phase0.sh, typed by hand, phase1.sh to '
-                       'phase8.sh, phase11.sh (the runs of Table 5.2 at 16:18) and phase12.sh (Table 7.2) with their logs'),
+                       'phase8.sh, phase11.sh (the runs of Table 5.2 at 16:18) and phase12.sh (Table 7.2) with their '
+                       'logs; phase13_h12.sh, the runs on pc4 (Section 9)'),
         (f'{d}/README_grasp_hold.md', 'how to run tests/grasp_hold.py on wxie-pc'),
-        (f'{d}/data/', 'one gzipped JSON file per run: settings, the servos\' control tables and raw samples'),
-        ('src/magpie_control/ax12.py, gripper.py, gripper_node.py, dxl_setup.py', 'the change'),
+        (f'{d}/data/', 'one gzipped JSON file per run on wxie-pc: settings, the servos\' control tables and raw '
+                       'samples'),
+        (f'{d}/data/phase13_h12/', 'the runs on pc4 as JSON, with the launch logs and the image read from the '
+                                   'boards after the touch'),
+        ('src/magpie_control/ax12.py, gripper.py, gripper_node.py, dxl_setup.py, board_calibration.py',
+         'the change'),
+        ('firmware/openrb_gripper_bridge/', 'the sketch of pull request 5, which stores the finger angles on the '
+                                            'board'),
         ('tests/grasp_hold.py', 'a grasp at a set force per finger, with a live plot (--viewer)'),
-        ('tests/test_ax12_streaming.py, tests/test_grasp_hold.py, tests/test_gripper_node.py',
-         '31 tests against a simulated bus; the 10 of test_gripper_node.py start the node and call it through ROS'),
+        ('tests/test_ax12_streaming.py, test_grasp_hold.py, test_gripper_node.py, test_node_calibration.py, '
+         'test_board_calibration.py',
+         '60 tests against a simulated bus and a simulated board; the 21 of test_gripper_node.py and '
+         'test_node_calibration.py start the node'),
     ]
     return '<ul>' + ''.join(f'<li>{code(p)}: {w}</li>' for p, w in items) + '</ul>'
 
@@ -897,12 +1223,17 @@ def build():
     torque_test = f"{code('runs/phase6.sh')}"
     step_rows = sum(len(t['rows']) for t in A.load('step_rdt0')['results']['trials'])
     a_x, b_x = crossing(trk['A']['sines']), crossing(trk['B']['sines'])
+    seq, holds = h12_numbers()
+    hold_medians = {'c15': holds['hold_left_ccd7d26_v2_rd0_15N']['hold_force_n'][1],
+                    'm15': holds['hold_left_main_v2_rd0_15N']['hold_force_n'][1]}
     v = {
         'TITLE': esc(TITLE),
-        'BYLINE': f"{DATE}. MAGPIE gripper on wxie-pc, branch {code('ax12-bandwidth')} of "
-                  f"<a href=\"{REPO}\">correlllab/magpie_control</a> against origin/main f215020, "
-                  f"<a href=\"{REPO}/pull/4\">pull request 4</a>.",
-        'LEDE': lede(c, loops, tab, rm, a_x, b_x),
+        'BYLINE': f"{DATE}, with the H1-2 on 2026-12-08. The MAGPIE gripper on wxie-pc and the two grippers of the "
+                  f"Unitree H1-2. Branches {code('ax12-bandwidth')} and {code('openrb-calibration')} of "
+                  f"<a href=\"{REPO}\">correlllab/magpie_control</a>, <a href=\"{REPO}/pull/4\">pull request 4</a> "
+                  f"and <a href=\"{REPO}/pull/5\">pull request 5</a>, merged into main as f3743e5, against "
+                  f"origin/main f215020.",
+        'LEDE': lede(c, loops, tab, rm, a_x, b_x, hold_medians),
         'TERMS': terms(),
         'CHANGES': changes(),
         'BUS': bus_section(b),
@@ -912,6 +1243,7 @@ def build():
         'FORCE': force_section(tab, sq, torque_test),
         'ROS': ros_section(rm, r10, r100, subs, cpu, trk),
         'RDT': rdt_section(reads_at_rdt0(loops, step_rows, trk)),
+        'H12': h12_section(seq, holds),
         'FUTURE': future_section(),
         'FILES': files_section(),
         'TEX_CSS': texsvg.CSS,
