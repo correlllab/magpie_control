@@ -7,9 +7,10 @@
 #   phase13_h12.sh save | restore           record, then put back, both grippers' RAM settings and positions
 #   FW=... phase13_h12.sh bus SIDE          no motion: #4's bus benchmark, 2,000 transactions per measurement
 #   FW=... phase13_h12.sh calls SIDE        no motion: main's 10-read state sequence and read_state, 300 calls each
-#   FW=... phase13_h12.sh golem VER [TICKS] MOTION: GOLEM's h12_grippers.launch.py with VER (main or pr5), then GOLEM's
+#   FW=... phase13_h12.sh golem VER [TICKS] MOTION: GOLEM's h12_grippers.launch.py with VER (main, pr5 or ccd7d26), then GOLEM's
 #                                           service sequence (golem_sequence.py) on /left and then on /right
-#   FW=... phase13_h12.sh hold VER SIDE     MOTION: the same launch, the sequence on one gripper (object between the pads)
+#   FW=... phase13_h12.sh hold VER SIDE     MOTION: the same launch, the sequence on one gripper (object between the pads);
+#                                             FORCE=N replaces GOLEM's set_force request of 15 N
 #   FW=... phase13_h12.sh swap              #5's node on each port with the other gripper's launch angles; no service call
 #   phase13_h12.sh updown VER               the launch alone, started and stopped
 # At shutdown both nodes write open_gripper's goals (destroy_node), a move of a few servo units from the saved positions;
@@ -44,12 +45,11 @@ ports_free() {
   done
 }
 
-use_version() {  # $1 main or pr5: put that magpie_control first
-  case $1 in
-    main) ;;
-    pr5) source $B/ws_pr5/install/local_setup.bash ;;
-    *) echo "version must be main or pr5"; exit 2 ;;
-  esac
+use_version() {  # $1 main, or X for the overlay $B/ws_X (pr5: 0398b32, ccd7d26: speed 0 and 50 Hz by default)
+  if [ "$1" != main ]; then
+    [ -e $B/ws_$1/install/local_setup.bash ] || { echo "no overlay $B/ws_$1"; exit 2; }
+    source $B/ws_$1/install/local_setup.bash
+  fi
   echo "magpie_control: $(ros2 pkg prefix magpie_control), module $(python3 -c 'import magpie_control.gripper_node as m; print(m.__file__)' 2>/dev/null)"
 }
 
@@ -127,6 +127,10 @@ golem)
     echo "=== $(date +%T) GOLEM's sequence on /$side"
     python3 $S/golem_sequence.py --ns /$side --ticks $ticks --out $R/golem_${side}_${ver}_$FW.json
   done
+  for pid in $(pgrep -f "[g]ripper_node --ros-args"); do   # CPU of each node over 5 s with no service call
+    t0=$(awk '{print $14 + $15}' /proc/$pid/stat); sleep 5; t1=$(awk '{print $14 + $15}' /proc/$pid/stat)
+    echo "node $pid ($(tr '\0' ' ' < /proc/$pid/cmdline | grep -o '__ns:=/[a-z]*')): $(( (t1 - t0) * 100 / (5 * $(getconf CLK_TCK)) )) % of one core while idle"
+  done
   launch_down
   for side in left right; do python3 $S/servo_state.py show ${PORT[$side]}; done   # after open_gripper of the shutdown
   restore_both
@@ -137,13 +141,14 @@ hold)
   ver=$2; side=$3; ticks=${4:-25}
   use_version $ver
   echo "=== $(date +%T) GOLEM's gripper launch with $ver, $FW"
-  launch_up $R/launch_hold_${side}_${ver}_$FW.log
-  echo "=== $(date +%T) GOLEM's sequence on /$side with an object between the pads"
-  python3 $S/golem_sequence.py --ns /$side --ticks $ticks --out $R/hold_${side}_${ver}_$FW.json
+  force=${FORCE:-15}; tag=${side}_${ver}_${FW}_${force}N
+  launch_up $R/launch_hold_$tag.log
+  echo "=== $(date +%T) GOLEM's sequence on /$side with an object between the pads, set_force $force N"
+  python3 $S/golem_sequence.py --ns /$side --ticks $ticks --force $force --out $R/hold_$tag.json
   launch_down
   python3 $S/servo_state.py show ${PORT[$side]}
   restore_both
-  grep -iE "overload|error|warn" $R/launch_hold_${side}_${ver}_$FW.log | grep -v "rcl_shutdown already called"
+  grep -iE "overload|error|warn" $R/launch_hold_$tag.log | grep -v "rcl_shutdown already called"
   ;;
 swap)
   ports_free

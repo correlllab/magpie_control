@@ -28,6 +28,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--ns', default='', help='namespace of the gripper node, e.g. /left')
     parser.add_argument('--ticks', type=int, default=25, help='grip-hold ticks at 5 Hz')
+    parser.add_argument('--force', type=float, default=15.0, help="set_force request in N (GOLEM's is 15 N)")
     parser.add_argument('--out', default='golem_sequence.json')
     args = parser.parse_args()
 
@@ -39,7 +40,8 @@ def main():
     spinner.start()
     states = []
     node.create_subscription(GripperState, 'gripper/state',
-                             lambda m: states.append((time.monotonic(), m.position, m.force)), 10)
+                             lambda m: states.append((time.monotonic(), m.position, m.force, m.temperature,
+                                                      list(m.finger_positions))), 10)
     clients = {
         'set_position': node.create_client(SetGripperPosition, 'gripper/set_position'),
         'set_force': node.create_client(SetGripperForce, 'gripper/set_force'),
@@ -71,10 +73,13 @@ def main():
     def position(mm):
         return call('set_position', SetGripperPosition.Request(position=mm, speed=1.0), SERVICE_TIMEOUT_S)
 
+    wait_end = time.monotonic() + 3.0  # a state message before the first call records where the fingers start
+    while not states and time.monotonic() < wait_end:
+        time.sleep(0.02)
     t0 = time.monotonic()
     position(106.0)
     time.sleep(1.0)
-    call('set_force', SetGripperForce.Request(max_force=15.0), SERVICE_TIMEOUT_S)
+    call('set_force', SetGripperForce.Request(max_force=args.force), SERVICE_TIMEOUT_S)
     call('close', Trigger.Request(), SERVICE_TIMEOUT_S)
     time.sleep(1.0)
     next_tick = time.monotonic()
@@ -92,8 +97,12 @@ def main():
         return {'n': len(s), 'median_ms': s[len(s) // 2], 'max_ms': s[-1],
                 'failed': sum(not c['success'] for c in calls if c['name'] == name)}
 
-    span = [t for t, _, _ in states if t >= t0]
+    span = [s[0] for s in states if s[0] >= t0]
+    before = [s[1:] for s in states if s[0] < t0]
     summary = {
+        'force_request_n': args.force,
+        'start_aperture_mm': round(before[-1][0], 2) if before else None,
+        'start_finger_positions_mm': [round(x, 2) for x in before[-1][3]] if before else None,
         'calls': {name: stats(name) for name in ('set_position', 'set_force', 'close', 'reset_overload')},
         'hold_calls_over_0_15_s': sum(not c['in_time'] for c in calls if c['name'] in ('reset_overload', 'close')),
         'set_position': [(c['position'], round(c['actual_position'], 2), round(c['seconds'] * 1e3, 1))
@@ -103,7 +112,7 @@ def main():
     }
     print(json.dumps(summary, indent=1))
     json.dump({'summary': summary, 'calls': calls,
-               'states': [(t - t0, p, f) for t, p, f in states]}, open(args.out, 'w'))
+               'states': [(s[0] - t0,) + tuple(s[1:]) for s in states]}, open(args.out, 'w'))
     executor.shutdown()
     spinner.join(timeout=2.0)
     node.destroy_node()
