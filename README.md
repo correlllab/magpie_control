@@ -134,11 +134,15 @@ ros2 run magpie_control gripper_node
 - `auto_detect_port` (bool, default: `true`): auto-discover Dynamixel serial device.
 - `port` (string, default: `/dev/ttyUSB0`): explicit serial device when auto-detect is disabled.
 - `use_eflesh` (bool, default: `false`): enable eflesh sensor initialization.
-- `default_speed` (int, default: `100`): initial Dynamixel moving speed setting.
+- `default_speed` (int, default: `0`): Dynamixel moving speed at startup and after `reset_parameters` and
+  `reset_overload`. 0 turns the servos' speed control off, so each move runs at the servo's top speed; the earlier
+  default, 100, is about 11 rpm. At speed 0 and torque limit 600, a 4 Hz, 20 mm sine kept the supply at or above
+  11.0 V on the bench, and at 800 it fell to 7.2 V.
 - `default_torque` (int, default: `600`): Dynamixel torque limit at startup and after `reset_parameters`. 600 gives
   12.8 N per finger by `Gripper.load_to_N`; the earlier default, 200, gave 3.5 N. `set_force` replaces it.
-- `state_rate_hz` (float, default: `10.0`): rate of `/gripper/state`. The node sustains `100.0`; check first that
-  your subscribers keep up (Python subscribers spinning a `MultiThreadedExecutor` fell behind a 100 Hz topic).
+- `state_rate_hz` (float, default: `50.0`): rate of `/gripper/state`; it was 10 Hz before. The node sustains
+  `100.0`; check first that your subscribers keep up (Python subscribers spinning a `MultiThreadedExecutor` fell
+  behind a 100 Hz topic).
 
 Example startup with parameters:
 
@@ -155,7 +159,7 @@ ros2 run magpie_control gripper_node --ros-args \
 
 - Topic: `/gripper/state`
 - Type: `magpie_msgs/msg/GripperState`
-- Rate: `state_rate_hz` (10 Hz by default, up to 100 Hz). Each message comes from one read of each servo.
+- Rate: `state_rate_hz` (50 Hz by default, up to 100 Hz). Each message comes from one read of each servo.
 - Fields:
 	- `position` (mm)
 	- `finger_positions` (mm, `[right, left]`)
