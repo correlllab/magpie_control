@@ -111,7 +111,8 @@ def main():
         'state_rate_hz': (len(span) - 1) / (span[-1] - span[0]) if len(span) > 1 else 0.0,
     }
     print(json.dumps(summary, indent=1))
-    json.dump({'summary': summary, 'calls': calls,
+    # 'states' are timed from t0, the start of the first call; 'calls' keep time.monotonic()
+    json.dump({'summary': summary, 'calls': calls, 't0': t0,
                'states': [(s[0] - t0,) + tuple(s[1:]) for s in states]}, open(args.out, 'w'))
     executor.shutdown()
     spinner.join(timeout=2.0)
