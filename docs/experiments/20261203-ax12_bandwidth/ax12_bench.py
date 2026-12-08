@@ -102,7 +102,7 @@ def summary(values_us):
 def usb_device(port):
     """USB vendor, product and serial of a tty from sysfs (Linux), when available."""
     info = {}
-    path = os.path.realpath(f'/sys/class/tty/{os.path.basename(port)}/device')
+    path = os.path.realpath(f'/sys/class/tty/{os.path.basename(os.path.realpath(port))}/device')
     for _ in range(4):
         path = os.path.dirname(path)
         if os.path.exists(os.path.join(path, 'idVendor')):
