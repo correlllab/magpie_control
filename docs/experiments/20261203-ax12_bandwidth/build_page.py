@@ -847,8 +847,8 @@ def call_median(d, name):
 
 def dip(name, median):
     """The interval of a hold in which the force estimate left the band around its median: first and last time
-    (s from the first grip-hold tick), lowest estimate, aperture range, and the travel of each finger from its
-    median over the second before the interval."""
+    (s from the first grip-hold tick), lowest estimate, aperture range, and the inward travel of the right finger
+    and the outward travel of the left finger from their medians over the second before the interval."""
     states, r0, _ = hold_window(h12(name))
     t = np.array([x[0] for x in states]) - r0
     force = np.array([x[2] for x in states])
@@ -856,13 +856,13 @@ def dip(name, median):
     t1, t2 = t[out[0]], t[out[-1]]
     inside = (t >= t1 - 0.2) & (t <= t2 + 0.2)
     before = (t >= t1 - 1.2) & (t < t1 - 0.2)
-    left = np.array([x[4][0] for x in states])
-    right = np.array([x[4][1] for x in states])
+    right = np.array([x[4][0] for x in states])        # gripper/state finger_positions is [right, left]
+    left = np.array([x[4][1] for x in states])
     ap = np.array([x[1] for x in states])
     return {'t1': t1, 't2': t2, 'n': len(out), 'low': force[inside].min(), 'ap': (ap[inside].min(), ap[inside].max()),
             'ap_before': float(np.median(ap[before])),
-            'left_in': float(np.median(left[before]) - left[inside].min()),
-            'right_out': float(right[inside].max() - np.median(right[before]))}
+            'right_in': float(np.median(right[before]) - right[inside].min()),
+            'left_out': float(left[inside].max() - np.median(left[before]))}
 
 
 def h12_numbers():
@@ -1044,9 +1044,9 @@ def h12_section(seq, holds):
         f"force estimate stayed within {BAND_N} N of its median except in one interval of each 60 s hold (Figure "
         f"9.1). At 15 N, from {d15['t1']:.2f} to {d15['t2']:.2f} s, it fell to {d15['low']:.2f} N, and the aperture "
         f"rose from {d15['ap_before']:.1f} to {d15['ap'][1]:.1f} mm and returned. At 25.7 N, from {d26['t1']:.2f} "
-        f"to {d26['t2']:.2f} s, it fell to {d26['low']:.1f} N. In that interval the left finger moved inward by up "
-        f"to {d26['left_in']:.1f} mm and the right finger outward by up to {d26['right_out']:.1f} mm, as the object "
-        f"slid toward the right finger.</p>"
+        f"to {d26['t2']:.2f} s, it fell to {d26['low']:.1f} N. In that interval the right finger moved inward by "
+        f"up to {d26['right_in']:.1f} mm and the left finger outward by up to {d26['left_out']:.1f} mm, as the "
+        f"object slid toward the left finger.</p>"
         f"<p>The mean temperature of the two servos rose from {l26['temp'][0]:.1f} to {l26['temp'][1]:.1f} °C "
         f"during the 60 s hold at 25.7 N. During the 60 s hold at 15 N, made after it, it rose from "
         f"{l15['temp'][0]:.1f} to {l15['temp'][1]:.1f} °C. The temperature limit of the servos is 70 °C. The median "
