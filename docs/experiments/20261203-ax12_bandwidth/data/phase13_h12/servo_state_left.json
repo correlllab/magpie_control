@@ -1,0 +1,26 @@
+{
+ "1": {
+  "torque_enable": 0,
+  "cw_compliance_margin": 1,
+  "ccw_compliance_margin": 1,
+  "cw_compliance_slope": 32,
+  "ccw_compliance_slope": 32,
+  "goal_position": 312,
+  "moving_speed": 0,
+  "torque_limit": 1023,
+  "present_position": 312,
+  "punch": 32
+ },
+ "2": {
+  "torque_enable": 0,
+  "cw_compliance_margin": 1,
+  "ccw_compliance_margin": 1,
+  "cw_compliance_slope": 32,
+  "ccw_compliance_slope": 32,
+  "goal_position": 705,
+  "moving_speed": 0,
+  "torque_limit": 1023,
+  "present_position": 705,
+  "punch": 32
+ }
+}

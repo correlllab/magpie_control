@@ -2,9 +2,12 @@
 Gripper ROS2 Node - Wraps existing Gripper class for ROS control
 """
 
+import math
+
 import rclpy
 from rclpy.node import Node
 from rclpy.action import ActionServer
+from std_msgs.msg import Float64
 from std_srvs.srv import Trigger
 try:
     from magpie_msgs.srv import SetGripperPosition, SetGripperForce
@@ -17,7 +20,6 @@ except ModuleNotFoundError as exc:
             "source /opt/ros/humble/setup.bash && source ~/ws_ctrl/install/setup.bash"
         ) from exc
     raise
-import numpy as np
 
 # Import existing gripper class
 from magpie_control.gripper import Gripper
@@ -33,8 +35,18 @@ class GripperNode(Node):
         self.declare_parameter('auto_detect_port', True)
         self.declare_parameter('port', '/dev/ttyUSB0')
         self.declare_parameter('use_eflesh', False)
-        self.declare_parameter('default_speed', 100)
-        self.declare_parameter('default_torque', 200)
+        # Moving speed at startup and after reset_parameters and reset_overload. 0 turns the
+        # servos' speed control off, so each move runs at the servo's top speed; 100, the earlier
+        # default, is about 11 rpm. At speed 0 and torque limit 600 a 4 Hz, 20 mm sine kept the
+        # supply at or above 11.0 V on the bench; at 800 it fell to 7.2 V.
+        self.declare_parameter('default_speed', 0)
+        # Torque limit at startup and after reset_parameters: 600 gives 12.8 N per finger by
+        # Gripper.load_to_N (200, the earlier default, gave 3.5 N). set_force replaces it.
+        self.declare_parameter('default_torque', 600)
+        # Rate of the state timer, which reads both servos and publishes gripper/state; 10 Hz
+        # before. The node sustains 100 Hz, but on the bench Python subscribers that spin a
+        # MultiThreadedExecutor received only 47 to 99 Hz of a 100 Hz topic.
+        self.declare_parameter('state_rate_hz', 50.0)
 
         # Per-gripper finger angle limits (degrees). Floats so per-gripper
         # calibration can use sub-degree precision. Defaults match the
@@ -69,6 +81,9 @@ class GripperNode(Node):
             # Set default parameters
             default_speed = self.get_parameter('default_speed').value
             default_torque = self.get_parameter('default_torque').value
+            # reset_parameters and reset_overload write these defaults again.
+            self.gripper.default_parameters['speed'] = default_speed
+            self.gripper.default_parameters['torque'] = default_torque
             self.gripper.set_speed(default_speed)
             self.gripper.set_torque(default_torque)
 
@@ -104,32 +119,43 @@ class GripperNode(Node):
         # Create publisher for gripper state
         self.pub_state = self.create_publisher(GripperState, 'gripper/state', 10)
 
-        # Create timer for publishing state
-        self.timer = self.create_timer(0.1, self.publish_state)  # 10 Hz
+        # Streamed aperture goals (mm), each sent on arrival in one SYNC_WRITE packet.
+        # Queue depth 1: after a long service call only the newest goal is sent.
+        self.sub_command_aperture = self.create_subscription(
+            Float64, 'gripper/command_aperture', self.command_aperture_callback, 1)
 
-        self.get_logger().info('Gripper Node initialized')
+        # Create timer for publishing state
+        state_rate_hz = float(self.get_parameter('state_rate_hz').value)
+        self.timer = self.create_timer(1.0 / state_rate_hz, self.publish_state)
+
+        self.get_logger().info(f'Gripper Node initialized, state at {state_rate_hz:.0f} Hz')
+
+    def command_aperture_callback(self, msg):
+        """Send a streamed goal aperture (mm) to both servos without waiting for the motion."""
+        if not math.isfinite(msg.data):
+            return
+        try:
+            self.gripper.command_aperture(float(msg.data), finger='both')
+        except Exception as e:
+            self.get_logger().warning(f'Error sending aperture goal: {e}', throttle_duration_sec=1.0)
 
     def publish_state(self):
-        """Publish current gripper state"""
+        """Read both servos (two block reads) and publish the state."""
         try:
+            state = self.gripper.read_state()
             msg = GripperState()
-            msg.position = self.gripper.get_aperture()
-            force = self.gripper.get_force(finger='both')
-            msg.force = float(np.mean(force)) if isinstance(force, list) else float(force)
-            temp = self.gripper.get_temp(finger='both')
-            msg.temperature = float(np.mean(temp)) if isinstance(temp, list) else float(temp)
-            msg.is_moving = False  # TODO: implement is_moving detection
+            msg.position = float(state['aperture'])
+            msg.force = float(state['force'])
+            msg.temperature = float((state['temperature_left'] + state['temperature_right']) / 2.0)
+            msg.is_moving = bool(state['moving'])
             msg.contact_detected = False  # TODO: implement contact detection
 
-            # Individual finger positions in millimeters.
-            msg.finger_positions = [
-                self.gripper.get_aperture(finger='right'),
-                self.gripper.get_aperture(finger='left'),
-            ]
+            # Individual finger positions in millimeters, [right, left].
+            msg.finger_positions = [float(state['aperture_right']), float(state['aperture_left'])]
 
             self.pub_state.publish(msg)
         except Exception as e:
-            self.get_logger().warning(f'Error publishing gripper state: {e}')
+            self.get_logger().warning(f'Error publishing gripper state: {e}', throttle_duration_sec=1.0)
 
     def open_callback(self, request, response):
         """Service callback to open gripper"""
@@ -189,12 +215,12 @@ class GripperNode(Node):
     def set_force_callback(self, request, response):
         """Service callback to set gripper force limit"""
         try:
-            # Map force in Newtons to torque (simplified mapping)
-            # TODO: Use proper force-to-torque conversion based on gripper geometry
-            torque = int(min(max(request.max_force * 10, 0), 1023))
+            # Gripper.set_force: each finger's torque limit is the load that N_to_load gives for
+            # half of max_force (0.15 to 16.1 N per finger). reset_overload restores this limit.
+            self.gripper.set_force(float(request.max_force))
+            torque = self.gripper.torque
 
             self.get_logger().info(f'Setting gripper force limit to {request.max_force:.2f} N (torque={torque})')
-            self.gripper.set_torque(torque)
 
             response.success = True
             response.message = f'Force limit set to {request.max_force:.2f} N'

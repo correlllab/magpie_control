@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+/* Built by docs/experiments/20261203-ax12_bandwidth/build_page.py; the hand repository's retro sheet
+   (scripts/docs/retro_style.py) is added after this block. */
+:root { color-scheme: light; }
+body { background: #fff; color: #000; margin: 0; }
+body .wrap { max-width: 1060px !important; margin: 0 auto !important; padding: 16px 16px 48px !important; }
+.tw { overflow-x: auto; }
+table { border-collapse: collapse; margin: 8px 0; }
+td, th { vertical-align: top; padding: 2px 6px; }
+td.n, th.n { text-align: right; white-space: nowrap; }
+caption { caption-side: top; text-align: left; padding: 4px 0; }
+figure { margin: 12px 0; text-align: center; }
+figure img { max-width: 100%; height: auto; }
+figcaption { text-align: left; max-width: 820px; margin: 4px auto 0; }
+pre.cmd { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; border: 1px solid #000; padding: 6px 8px; }
+p, ul, ol, dl { max-width: 820px; }
+dt { font-weight: bold; margin-top: 6px; }
+dd { margin-left: 18px; }
+{{TEX_CSS}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>{{TITLE}}</h1>
+<p class="byline"><i>{{BYLINE}}</i></p>
+<p class="lede">{{LEDE}}</p>
+
+<h2>Terms and metrics</h2>
+{{TERMS}}
+
+<h2>1. Changes to the driver and the ROS node</h2>
+{{CHANGES}}
+
+<h2>2. Bus transaction latency and the return delay</h2>
+{{BUS}}
+
+<h2>3. Gripper calls and fixed-rate loops</h2>
+{{CALLS}}
+
+<h2>4. Step response at each torque limit and moving speed</h2>
+{{STEP}}
+
+<h2>5. Sine tracking at 100 Hz</h2>
+{{TRACK}}
+
+<h2>6. Torque limit and the overload alarm</h2>
+{{FORCE}}
+
+<h2>7. The ROS node on the bench</h2>
+{{ROS}}
+
+<h2>8. Return delay of the wxie-pc gripper's servos</h2>
+{{RDT}}
+
+<h2>9. Future work</h2>
+{{FUTURE}}
+
+<h2>10. Files</h2>
+{{FILES}}
+</div>
+</body>
+</html>

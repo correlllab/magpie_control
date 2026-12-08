@@ -1,0 +1,19 @@
+phase6 starts 12:48:07
+=== 12:48:15 single-threaded
+ 431249 user      20   0   43.6g   2.2g 616288 R  93.8   7.1   6:27.18 python
+ 433552 user      20   0  995660  88760  35056 S  18.8   0.3   0:02.95 python3
+ 433583 user      20   0   13364   4348   3344 R   6.2   0.0   0:00.01 top
+idle: 3002 state messages in 30.01 s, 100.00 Hz
+wrote /home/user/magpie_bw/results/ros_branch_idle_single.json.gz
+=== 12:48:48 multi-threaded
+ 431249 user      20   0   43.6g   2.2g 616288 R  93.8   7.1   7:00.26 python
+ 433552 user      20   0 1323932  89104  35172 R  12.5   0.3   0:08.93 python3
+ 433786 user      20   0   13364   4360   3364 R   6.2   0.0   0:00.01 top
+idle: 1411 state messages in 30.06 s, 46.90 Hz
+wrote /home/user/magpie_bw/results/ros_branch_idle_multi.json.gz
+Succeeded to open the port
+Succeeded to change the baudrate
+torque_enable id 1: after off 0, after speed write 1, after torque limit write 1, after off 0, after goal write 1, after off 0; position 294, speed 0, torque limit 1023, return delay 0, led 0
+torque_enable id 2: after off 0, after speed write 1, after torque limit write 1, after off 0, after goal write 1, after off 0; position 716, speed 0, torque limit 1023, return delay 0, led 0
+Successfully closed port
+phase6 done 12:49:27

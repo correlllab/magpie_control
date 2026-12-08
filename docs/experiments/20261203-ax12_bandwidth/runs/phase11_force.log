@@ -1,0 +1,18 @@
+=== 16:18:34 env PYTHONPATH=/home/user/magpie_bw/branch/src python3 /home/user/magpie_bw/bench/ax12_bench.py track --allow-motion --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --speed 0 --torque 400 --center 50 --amplitude 20 --steps 0 --freqs 4 --sine-seconds 6 --mark-led --out /home/user/magpie_bw/results/track_diag_4hz_a20_t400_p11.json.gz --label 4 Hz, +-20 mm, speed 0, torque limit 400 (phase 11)
+missed_periods                       0
+errors                               0
+wrote /home/user/magpie_bw/results/track_diag_4hz_a20_t400_p11.json.gz
+=== 16:18:49 env PYTHONPATH=/home/user/magpie_bw/branch/src python3 /home/user/magpie_bw/bench/ax12_bench.py track --allow-motion --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --speed 0 --torque 600 --center 50 --amplitude 20 --steps 0 --freqs 4 --sine-seconds 6 --mark-led --out /home/user/magpie_bw/results/track_diag_4hz_a20_t600_p11.json.gz --label 4 Hz, +-20 mm, speed 0, torque limit 600 (phase 11)
+missed_periods                       0
+errors                               0
+wrote /home/user/magpie_bw/results/track_diag_4hz_a20_t600_p11.json.gz
+=== 16:19:05 env PYTHONPATH=/home/user/magpie_bw/branch/src python3 /home/user/magpie_bw/bench/ax12_bench.py track --allow-motion --finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --speed 0 --torque 800 --center 50 --amplitude 20 --steps 0 --freqs 4 --sine-seconds 6 --mark-led --out /home/user/magpie_bw/results/track_diag_4hz_a20_t800_p11.json.gz --label 4 Hz, +-20 mm, speed 0, torque limit 800 (phase 11)
+missed_periods                       0
+errors                               0
+wrote /home/user/magpie_bw/results/track_diag_4hz_a20_t800_p11.json.gz
+Succeeded to open the port
+Succeeded to change the baudrate
+id 1 position 572 torque_enable 0 return_delay 0
+id 2 position 442 torque_enable 0 return_delay 0
+Successfully closed port
+=== 16:19:20 phase11 force done

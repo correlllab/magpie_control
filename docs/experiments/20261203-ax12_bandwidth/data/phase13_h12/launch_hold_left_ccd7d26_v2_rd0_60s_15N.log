@@ -1,0 +1,76 @@
+[INFO] [launch]: All log files can be found below /home/unitree/.ros/log/2026-12-08-12-54-02-338007-unitree-hi-2-pc4-13086
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [gripper_node-1]: process started with pid [13088]
+[INFO] [gripper_node-2]: process started with pid [13090]
+[gripper_node-2] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-2]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-2] 1796759642.727209 [96] gripper_no: selected interface "lo" is not multicast-capable: disabling multicast
+[gripper_node-1] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-1]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-1] 1796759642.741413 [96] gripper_no: selected interface "lo" is not multicast-capable: disabling multicast
+[gripper_node-2] [0m[INFO] [1796759642.757975866] [right.gripper_node]: Initializing gripper...[0m
+[gripper_node-2] Succeeded to open the port
+[gripper_node-1] [0m[INFO] [1796759642.772299622] [left.gripper_node]: Initializing gripper...[0m
+[gripper_node-1] Succeeded to open the port
+[gripper_node-2] Succeeded to change the baudrate
+[gripper_node-2] Eflesh sensors not initialized
+[gripper_node-1] Succeeded to change the baudrate
+[gripper_node-1] Eflesh sensors not initialized
+[gripper_node-2] [0m[INFO] [1796759642.954659406] [right.gripper_node]: Finger angles of the launch parameters agree with the board within 0.5 deg[0m
+[gripper_node-2] [0m[INFO] [1796759642.955319648] [right.gripper_node]: Finger angles from the board, label 'h12 right': finger1theta_min=86.51, finger1theta_90=142.31, finger1theta_max=168.91, finger2theta_min=131.67, finger2theta_90=158.57, finger2theta_max=210.26[0m
+[gripper_node-2] [0m[INFO] [1796759642.955459679] [right.gripper_node]: Gripper initialized successfully[0m
+[gripper_node-2] [0m[INFO] [1796759642.960689986] [right.gripper_node]: Gripper Node initialized, state at 50 Hz[0m
+[gripper_node-1] [0m[INFO] [1796759642.968730790] [left.gripper_node]: Finger angles of the launch parameters agree with the board within 0.5 deg[0m
+[gripper_node-1] [0m[INFO] [1796759642.969392822] [left.gripper_node]: Finger angles from the board, label 'h12 left': finger1theta_min=87.98, finger1theta_90=144.37, finger1theta_max=170.97, finger2theta_min=136.01, finger2theta_90=162.91, finger2theta_max=211.73[0m
+[gripper_node-1] [0m[INFO] [1796759642.969529666] [left.gripper_node]: Gripper initialized successfully[0m
+[gripper_node-1] [0m[INFO] [1796759642.974763008] [left.gripper_node]: Gripper Node initialized, state at 50 Hz[0m
+[gripper_node-1] [0m[INFO] [1796759650.393490776] [left.gripper_node]: Setting gripper position to 106.00 mm[0m
+[gripper_node-1] [0m[INFO] [1796759651.468540216] [left.gripper_node]: Setting gripper force limit to 15.00 N (torque=341)[0m
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [0m[INFO] [1796759712.478192006] [left.gripper_node]: Setting gripper position to 50.00 mm[0m
+[gripper_node-1] [0m[INFO] [1796759712.769981652] [left.gripper_node]: Setting gripper position to 106.00 mm[0m
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [gripper_node-2]: sending signal 'SIGINT' to process[gripper_node-2]
+[INFO] [gripper_node-1]: sending signal 'SIGINT' to process[gripper_node-1]
+[gripper_node-2] [0m[INFO] [1796759713.860089114] [right.gripper_node]: Shutting down Gripper Node...[0m
+[gripper_node-2] Failed to publish log message to rosout: publisher's context is invalid, at ./src/rcl/publisher.c:389
+[gripper_node-1] [0m[INFO] [1796759713.860220559] [left.gripper_node]: Shutting down Gripper Node...[0m
+[gripper_node-1] Failed to publish log message to rosout: publisher's context is invalid, at ./src/rcl/publisher.c:389
+[gripper_node-2] Traceback (most recent call last):
+[gripper_node-2]   File "/home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control/lib/magpie_control/gripper_node", line 33, in <module>
+[gripper_node-2]     sys.exit(load_entry_point('magpie-control==2024.9', 'console_scripts', 'gripper_node')())
+[gripper_node-2]   File "/home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control/lib/python3.10/site-packages/magpie_control/gripper_node.py", line 429, in main
+[gripper_node-2]     rclpy.shutdown()
+[gripper_node-2]   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 126, in shutdown
+[gripper_node-2]     _shutdown(context=context)
+[gripper_node-2]   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/utilities.py", line 58, in shutdown
+[gripper_node-2]     return context.shutdown()
+[gripper_node-2]   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/context.py", line 102, in shutdown
+[gripper_node-2]     self.__context.shutdown()
+[gripper_node-2] rclpy._rclpy_pybind11.RCLError: failed to shutdown: rcl_shutdown already called on the given context, at ./src/rcl/init.c:241
+[gripper_node-1] Traceback (most recent call last):
+[gripper_node-1]   File "/home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control/lib/magpie_control/gripper_node", line 33, in <module>
+[gripper_node-1]     sys.exit(load_entry_point('magpie-control==2024.9', 'console_scripts', 'gripper_node')())
+[gripper_node-1]   File "/home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control/lib/python3.10/site-packages/magpie_control/gripper_node.py", line 429, in main
+[gripper_node-1]     rclpy.shutdown()
+[gripper_node-1]   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 126, in shutdown
+[gripper_node-1]     _shutdown(context=context)
+[gripper_node-1]   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/utilities.py", line 58, in shutdown
+[gripper_node-1]     return context.shutdown()
+[gripper_node-1]   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/context.py", line 102, in shutdown
+[gripper_node-1]     self.__context.shutdown()
+[gripper_node-1] rclpy._rclpy_pybind11.RCLError: failed to shutdown: rcl_shutdown already called on the given context, at ./src/rcl/init.c:241
+[ERROR] [gripper_node-1]: process has died [pid 13088, exit code 1, cmd '/home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control/lib/magpie_control/gripper_node --ros-args -r __node:=gripper_node -r __ns:=/left --params-file /tmp/launch_params_280q2zdk'].
+[ERROR] [gripper_node-2]: process has died [pid 13090, exit code 1, cmd '/home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control/lib/magpie_control/gripper_node --ros-args -r __node:=gripper_node -r __ns:=/right --params-file /tmp/launch_params_ilnk9ywf'].

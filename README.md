@@ -134,8 +134,15 @@ ros2 run magpie_control gripper_node
 - `auto_detect_port` (bool, default: `true`): auto-discover Dynamixel serial device.
 - `port` (string, default: `/dev/ttyUSB0`): explicit serial device when auto-detect is disabled.
 - `use_eflesh` (bool, default: `false`): enable eflesh sensor initialization.
-- `default_speed` (int, default: `100`): initial Dynamixel moving speed setting.
-- `default_torque` (int, default: `200`): initial Dynamixel torque limit.
+- `default_speed` (int, default: `0`): Dynamixel moving speed at startup and after `reset_parameters` and
+  `reset_overload`. 0 turns the servos' speed control off, so each move runs at the servo's top speed; the earlier
+  default, 100, is about 11 rpm. At speed 0 and torque limit 600, a 4 Hz, 20 mm sine kept the supply at or above
+  11.0 V on the bench, and at 800 it fell to 7.2 V.
+- `default_torque` (int, default: `600`): Dynamixel torque limit at startup and after `reset_parameters`. 600 gives
+  12.8 N per finger by `Gripper.load_to_N`; the earlier default, 200, gave 3.5 N. `set_force` replaces it.
+- `state_rate_hz` (float, default: `50.0`): rate of `/gripper/state`; it was 10 Hz before. The node sustains
+  `100.0`; check first that your subscribers keep up (Python subscribers spinning a `MultiThreadedExecutor` fell
+  behind a 100 Hz topic).
 
 Example startup with parameters:
 
@@ -152,26 +159,79 @@ ros2 run magpie_control gripper_node --ros-args \
 
 - Topic: `/gripper/state`
 - Type: `magpie_msgs/msg/GripperState`
-- Rate: 10 Hz
+- Rate: `state_rate_hz` (50 Hz by default, up to 100 Hz). Each message comes from one read of each servo.
 - Fields:
 	- `position` (mm)
 	- `finger_positions` (mm, `[right, left]`)
 	- `force` (N)
 	- `temperature` (C)
-	- `is_moving` (bool)
+	- `is_moving` (bool): true while either servo reports that it is moving
 	- `contact_detected` (bool)
+
+#### Subscribed topic
+
+- Topic: `/gripper/command_aperture`
+- Type: `std_msgs/msg/Float64`, aperture in mm
+- Each value is sent to both servos on arrival in one SYNC_WRITE packet, without waiting for the fingers to arrive,
+  so goals can be streamed at 100 Hz whatever `state_rate_hz` is. Values are clamped to 0-106 mm and to the calibrated
+  finger range. The services below still work as before.
+
+```bash
+ros2 topic pub -r 50 /gripper/command_aperture std_msgs/msg/Float64 "{data: 60.0}"
+```
+
+From Python, without ROS:
+
+```python
+state = gripper.read_state()     # both servos, two bus transactions: aperture (mm), force (N), raw registers
+gripper.command_aperture(55.0)   # one SYNC_WRITE packet; returns without waiting for the motion
+```
+
+#### Holding a grasp at a set force
+
+`tests/grasp_hold.py` opens the gripper to an aperture, then closes each finger until its load reaches the load that
+`Gripper.N_to_load` gives for the target force (N per finger, the force that `/gripper/state` reports). A 100 Hz loop of
+`read_state()` and `command_positions()` keeps it there. The AX-12's load register changes only about every 131 ms, so
+after contact the goal moves once per new load value. The torque limit, by default 1.5 times the target load plus 50,
+caps the force if the loop overshoots. Ctrl-C, or the end of `--duration`, opens the fingers to the starting aperture
+again. With `--viewer` a second window plots the force of each finger, the aperture and the loop rate. Stop the
+gripper node first; the script opens the serial port itself.
+
+```bash
+python3 tests/grasp_hold.py --port /dev/ttyACM0 \
+	--finger-angles 86.6 148.4 168.3 129.4 145.2 211.4 --aperture 60 --force 4 --viewer
+```
 
 #### Services
 
-- `/gripper/open` (`std_srvs/srv/Trigger`)
-- `/gripper/close` (`std_srvs/srv/Trigger`)
+- `/gripper/open` (`std_srvs/srv/Trigger`): both goals in one SYNC_WRITE packet; returns without waiting for the motion
+- `/gripper/close` (`std_srvs/srv/Trigger`): as `open`
 - `/gripper/calibrate` (`std_srvs/srv/Trigger`)
-- `/gripper/reset_parameters` (`std_srvs/srv/Trigger`)
+- `/gripper/reset_parameters` (`std_srvs/srv/Trigger`): `default_torque`, `default_speed` and compliance, then open
+- `/gripper/reset_overload` (`std_srvs/srv/Trigger`): as `reset_parameters`, but the torque limit goes back to the last one
+  set with `set_force` and the fingers stay where they are
 - `/gripper/set_force` (`magpie_msgs/srv/SetGripperForce`):
-	- request: `max_force` (N)
+	- request: `max_force` (N). Each finger's torque limit is the load that `Gripper.N_to_load` gives for half of
+	  `max_force` (0.15 to 16.1 N per finger): 8 N gives 215 and 15 N gives 341. Before this change the limit was
+	  10 times `max_force` (15 N gave 150).
 - `/gripper/set_position` (`magpie_msgs/srv/SetGripperPosition`):
 	- request: `position` (mm), `speed` in [0.0, 1.0]
 	- response: `actual_position` (mm), `success`, `message`
+	- Both goals go out in one SYNC_WRITE packet. The call returns when the fingers reach the goal or have stopped
+	  against an object for 0.1 s, at the latest after the fixed wait of earlier versions (11 ms per servo unit of travel).
+
+#### Tests of the node
+
+`tests/test_gripper_node.py` starts the node with the real `Gripper` and `Ax12` classes over a simulated bus and
+calls its services and topics as GOLEM's `golem_skills` does: `set_position` with speed 1.0, `set_force` before
+`close`, and `reset_overload` then `close` after a simulated overload, each within GOLEM's timeout of 0.15 s. It
+checks the responses and the packets on the bus. It needs the sourced workspace and is skipped without it:
+
+```bash
+source /opt/ros/humble/setup.bash && source ~/ws_ctrl/install/setup.bash
+python3 -m pytest tests/test_ax12_streaming.py tests/test_grasp_hold.py tests/test_gripper_node.py \
+	-p no:launch_testing -p no:launch_ros
+```
 
 #### Action
 
@@ -247,4 +307,12 @@ python -m magpie_control.dxl_setup set-baud --port /dev/ttyACM0 --baud 57600 --i
 
 ```bash
 python -m magpie_control.dxl_setup scan --ports /dev/ttyACM0 --bauds 1000000 --id-max 10
+```
+
+5. Optional: set the return delay to 0. Each servo then answers a read at once instead of after the factory 500 us,
+which cuts a state read of both servos from about 3.5 ms to 1.5 ms. The value is stored in EEPROM;
+`--set-return-delay 250` restores the factory value. Without `--set-return-delay` the command only prints the values.
+
+```bash
+python -m magpie_control.dxl_setup timing --port /dev/ttyACM0 --ids 1 2 --set-return-delay 0
 ```

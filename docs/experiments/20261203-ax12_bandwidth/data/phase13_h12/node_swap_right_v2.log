@@ -1,0 +1,25 @@
+/home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+  warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+1796756918.793258 [96] gripper_no: selected interface "lo" is not multicast-capable: disabling multicast
+[INFO] [1796756918.821223662] [right.gripper_node]: Initializing gripper...
+[ERROR] [1796756918.952830460] [right.gripper_node]: Finger angles of the launch parameters and of the board (label 'h12 right') differ by more than 0.5 deg: finger1theta_min 86.51 on the board, 87.98 in the parameters; finger1theta_90 142.31 on the board, 144.37 in the parameters; finger1theta_max 168.91 on the board, 170.97 in the parameters; finger2theta_min 131.67 on the board, 136.01 in the parameters; finger2theta_90 158.57 on the board, 162.91 in the parameters; finger2theta_max 210.26 on the board, 211.73 in the parameters. The node uses the angles of the board. A launch file that names another gripper's port or angles gives this error.
+[INFO] [1796756918.953433013] [right.gripper_node]: Finger angles from the board, label 'h12 right': finger1theta_min=86.51, finger1theta_90=142.31, finger1theta_max=168.91, finger2theta_min=131.67, finger2theta_90=158.57, finger2theta_max=210.26
+[INFO] [1796756918.953566575] [right.gripper_node]: Gripper initialized successfully
+[INFO] [1796756918.958190110] [right.gripper_node]: Gripper Node initialized, state at 10 Hz
+[INFO] [1796756934.375335310] [right.gripper_node]: Shutting down Gripper Node...
+Failed to publish log message to rosout: publisher's context is invalid, at ./src/rcl/publisher.c:389
+Succeeded to open the port
+Succeeded to change the baudrate
+Eflesh sensors not initialized
+Traceback (most recent call last):
+  File "/home/unitree/magpie_pr_test/ws_pr5/install/magpie_control/lib/magpie_control/gripper_node", line 33, in <module>
+    sys.exit(load_entry_point('magpie-control==2024.9', 'console_scripts', 'gripper_node')())
+  File "/home/unitree/magpie_pr_test/ws_pr5/install/magpie_control/lib/python3.10/site-packages/magpie_control/gripper_node.py", line 425, in main
+    rclpy.shutdown()
+  File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 126, in shutdown
+    _shutdown(context=context)
+  File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/utilities.py", line 58, in shutdown
+    return context.shutdown()
+  File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/context.py", line 102, in shutdown
+    self.__context.shutdown()
+rclpy._rclpy_pybind11.RCLError: failed to shutdown: rcl_shutdown already called on the given context, at ./src/rcl/init.c:241

@@ -1,0 +1,49 @@
+phase4 starts 12:43:35
+=== 12:43:35 node origin_main
+magpie_control from /home/user/magpie_bw/origin_main/src/magpie_control/__init__.py
+idle: 300 state messages in 29.90 s, 10.00 Hz
+service {'target_mm': 55.0, 'round_trip_us': 1745585, 'actual_mm': 54.5465, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 149155, 'actual_mm': 60.6191, 'success': True}
+service {'target_mm': 55.0, 'round_trip_us': 127558, 'actual_mm': 54.7655, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 149188, 'actual_mm': 60.6191, 'success': True}
+service {'target_mm': 55.0, 'round_trip_us': 127559, 'actual_mm': 54.7655, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 149678, 'actual_mm': 60.6191, 'success': True}
+service {'target_mm': 55.0, 'round_trip_us': 127628, 'actual_mm': 54.7655, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 154757, 'actual_mm': 60.6191, 'success': True}
+service {'target_mm': 55.0, 'round_trip_us': 127693, 'actual_mm': 54.7655, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 149682, 'actual_mm': 60.6191, 'success': True}
+wrote /home/user/magpie_bw/results/ros_main.json.gz
+ros_check exit 0
+node exit, log tail:
+    self.__context.shutdown()
+rclpy._rclpy_pybind11.RCLError: failed to shutdown: rcl_shutdown already called on the given context, at ./src/rcl/init.c:241
+Succeeded to open the port
+Succeeded to change the baudrate
+Eflesh sensors not initialized
+=== 12:44:25 node branch
+magpie_control from /home/user/magpie_bw/branch/src/magpie_control/__init__.py
+idle: 2717 state messages in 29.32 s, 92.64 Hz
+service {'target_mm': 55.0, 'round_trip_us': 1669752, 'actual_mm': 54.5465, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 149156, 'actual_mm': 60.6191, 'success': True}
+service {'target_mm': 55.0, 'round_trip_us': 127494, 'actual_mm': 54.7655, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 149345, 'actual_mm': 60.6191, 'success': True}
+service {'target_mm': 55.0, 'round_trip_us': 126952, 'actual_mm': 54.7655, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 149036, 'actual_mm': 60.6191, 'success': True}
+service {'target_mm': 55.0, 'round_trip_us': 127378, 'actual_mm': 54.5454, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 150193, 'actual_mm': 60.6191, 'success': True}
+service {'target_mm': 55.0, 'round_trip_us': 127340, 'actual_mm': 54.7655, 'success': True}
+service {'target_mm': 60.0, 'round_trip_us': 151902, 'actual_mm': 60.6191, 'success': True}
+wrote /home/user/magpie_bw/results/ros_branch.json.gz
+ros_check exit 0
+node exit, log tail:
+    self.__context.shutdown()
+rclpy._rclpy_pybind11.RCLError: failed to shutdown: rcl_shutdown already called on the given context, at ./src/rcl/init.c:241
+Succeeded to open the port
+Succeeded to change the baudrate
+Eflesh sensors not initialized
+Succeeded to open the port
+Succeeded to change the baudrate
+id 1 position 294 torque_enable 1 return_delay 0
+id 2 position 714 torque_enable 1 return_delay 0
+Successfully closed port
+phase4 done 12:45:44
