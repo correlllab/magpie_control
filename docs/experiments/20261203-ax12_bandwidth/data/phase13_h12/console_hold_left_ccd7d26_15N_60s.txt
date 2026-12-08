@@ -1,0 +1,103 @@
+magpie_control: /home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control, module /home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control/lib/python3.10/site-packages/magpie_control/gripper_node.py
+=== 12:54:02 GOLEM's gripper launch with ccd7d26, v2_rd0_60s
+[gripper_node-2] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-2]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-2] 1796759642.727209 [96] gripper_no: selected interface "lo" is not multicast-capable: disabling multicast
+[gripper_node-1] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-1]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-1] 1796759642.741413 [96] gripper_no: selected interface "lo" is not multicast-capable: disabling multicast
+[gripper_node-2] [0m[INFO] [1796759642.757975866] [right.gripper_node]: Initializing gripper...[0m
+[gripper_node-2] Succeeded to open the port
+[gripper_node-1] [0m[INFO] [1796759642.772299622] [left.gripper_node]: Initializing gripper...[0m
+[gripper_node-1] Succeeded to open the port
+[gripper_node-2] Succeeded to change the baudrate
+[gripper_node-2] Eflesh sensors not initialized
+[gripper_node-1] Succeeded to change the baudrate
+[gripper_node-1] Eflesh sensors not initialized
+[gripper_node-2] [0m[INFO] [1796759642.954659406] [right.gripper_node]: Finger angles of the launch parameters agree with the board within 0.5 deg[0m
+[gripper_node-2] [0m[INFO] [1796759642.955319648] [right.gripper_node]: Finger angles from the board, label 'h12 right': finger1theta_min=86.51, finger1theta_90=142.31, finger1theta_max=168.91, finger2theta_min=131.67, finger2theta_90=158.57, finger2theta_max=210.26[0m
+[gripper_node-2] [0m[INFO] [1796759642.955459679] [right.gripper_node]: Gripper initialized successfully[0m
+[gripper_node-2] [0m[INFO] [1796759642.960689986] [right.gripper_node]: Gripper Node initialized, state at 50 Hz[0m
+[gripper_node-1] [0m[INFO] [1796759642.968730790] [left.gripper_node]: Finger angles of the launch parameters agree with the board within 0.5 deg[0m
+[gripper_node-1] [0m[INFO] [1796759642.969392822] [left.gripper_node]: Finger angles from the board, label 'h12 left': finger1theta_min=87.98, finger1theta_90=144.37, finger1theta_max=170.97, finger2theta_min=136.01, finger2theta_90=162.91, finger2theta_max=211.73[0m
+=== 12:54:10 GOLEM's sequence on /left with an object between the pads, set_force 15 N
+1796759650.341742 [96]    python3: selected interface "lo" is not multicast-capable: disabling multicast
+{
+ "force_request_n": 15.0,
+ "start_aperture_mm": 94.41,
+ "start_finger_positions_mm": [
+  44.85,
+  49.56
+ ],
+ "calls": {
+  "set_position": {
+   "n": 3,
+   "median_ms": 291.45888200037007,
+   "max_ms": 354.2435600002136,
+   "failed": 0
+  },
+  "set_force": {
+   "n": 1,
+   "median_ms": 2.4048010000115028,
+   "max_ms": 2.4048010000115028,
+   "failed": 0
+  },
+  "close": {
+   "n": 301,
+   "median_ms": 5.981996000627987,
+   "max_ms": 6.435824000618595,
+   "failed": 0
+  },
+  "reset_overload": {
+   "n": 300,
+   "median_ms": 8.74788900000567,
+   "max_ms": 10.0787510000373,
+   "failed": 0
+  }
+ },
+ "hold_calls_over_0_15_s": 0,
+ "set_position": [
+  [
+   106.0,
+   98.25,
+   74.1
+  ],
+  [
+   50.0,
+   51.65,
+   291.5
+  ],
+  [
+   106.0,
+   98.62,
+   354.2
+  ]
+ ],
+ "state_messages": 3129,
+ "state_rate_hz": 49.53327202541124
+}
+1F14 id 1 {'torque_enable': 1, 'goal_position': 313, 'present_position': 313, 'moving_speed': 1023, 'torque_limit': 341}
+1F14 id 2 {'torque_enable': 1, 'goal_position': 708, 'present_position': 707, 'moving_speed': 1023, 'torque_limit': 341}
+restored {"1": {"torque_enable": 0, "moving_speed": 0, "torque_limit": 1023, "present_position": 312}, "2": {"torque_enable": 0, "moving_speed": 0, "torque_limit": 1023, "present_position": 705}}
+restored {"1": {"torque_enable": 0, "moving_speed": 0, "torque_limit": 1023, "present_position": 306}, "2": {"torque_enable": 0, "moving_speed": 0, "torque_limit": 1023, "present_position": 701}}
+[gripper_node-2] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-2]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-1] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-1]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[ERROR] [gripper_node-1]: process has died [pid 13088, exit code 1, cmd '/home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control/lib/magpie_control/gripper_node --ros-args -r __node:=gripper_node -r __ns:=/left --params-file /tmp/launch_params_280q2zdk'].
+[ERROR] [gripper_node-2]: process has died [pid 13090, exit code 1, cmd '/home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control/lib/magpie_control/gripper_node --ros-args -r __node:=gripper_node -r __ns:=/right --params-file /tmp/launch_params_ilnk9ywf'].
+=== 12:55:14 phase13 hold ccd7d26 left 300 (v2_rd0_60s) done

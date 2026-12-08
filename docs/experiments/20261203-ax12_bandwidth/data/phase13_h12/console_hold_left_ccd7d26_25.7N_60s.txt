@@ -1,0 +1,217 @@
+magpie_control: /home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control, module /home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control/lib/python3.10/site-packages/magpie_control/gripper_node.py
+=== 12:51:28 GOLEM's gripper launch with ccd7d26, v2_rd0_60s
+[gripper_node-1] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-1]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-1] 1796759488.593394 [96] gripper_no: selected interface "lo" is not multicast-capable: disabling multicast
+[gripper_node-2] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-2]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-2] 1796759488.609671 [96] gripper_no: selected interface "lo" is not multicast-capable: disabling multicast
+[gripper_node-1] [0m[INFO] [1796759488.625259898] [left.gripper_node]: Initializing gripper...[0m
+[gripper_node-1] Succeeded to open the port
+[gripper_node-2] [0m[INFO] [1796759488.638892370] [right.gripper_node]: Initializing gripper...[0m
+[gripper_node-2] Succeeded to open the port
+[gripper_node-1] Succeeded to change the baudrate
+[gripper_node-1] Eflesh sensors not initialized
+[gripper_node-2] Succeeded to change the baudrate
+[gripper_node-2] Eflesh sensors not initialized
+[gripper_node-1] [0m[INFO] [1796759488.834230700] [left.gripper_node]: Finger angles of the launch parameters agree with the board within 0.5 deg[0m
+[gripper_node-1] [0m[INFO] [1796759488.835026120] [left.gripper_node]: Finger angles from the board, label 'h12 left': finger1theta_min=87.98, finger1theta_90=144.37, finger1theta_max=170.97, finger2theta_min=136.01, finger2theta_90=162.91, finger2theta_max=211.73[0m
+[gripper_node-1] [0m[INFO] [1796759488.835168028] [left.gripper_node]: Gripper initialized successfully[0m
+[gripper_node-2] [0m[INFO] [1796759488.838339465] [right.gripper_node]: Finger angles of the launch parameters agree with the board within 0.5 deg[0m
+[gripper_node-2] [0m[INFO] [1796759488.839407930] [right.gripper_node]: Finger angles from the board, label 'h12 right': finger1theta_min=86.51, finger1theta_90=142.31, finger1theta_max=168.91, finger2theta_min=131.67, finger2theta_90=158.57, finger2theta_max=210.26[0m
+[gripper_node-2] [0m[INFO] [1796759488.839558656] [right.gripper_node]: Gripper initialized successfully[0m
+=== 12:51:36 GOLEM's sequence on /left with an object between the pads, set_force 25.7 N
+1796759496.206678 [96]    python3: selected interface "lo" is not multicast-capable: disabling multicast
+{
+ "force_request_n": 25.7,
+ "start_aperture_mm": 94.41,
+ "start_finger_positions_mm": [
+  44.85,
+  49.56
+ ],
+ "calls": {
+  "set_position": {
+   "n": 3,
+   "median_ms": 283.23641999941174,
+   "max_ms": 337.59750600074767,
+   "failed": 0
+  },
+  "set_force": {
+   "n": 1,
+   "median_ms": 2.08871100039687,
+   "max_ms": 2.08871100039687,
+   "failed": 0
+  },
+  "close": {
+   "n": 301,
+   "median_ms": 6.01776300027268,
+   "max_ms": 6.842679000328644,
+   "failed": 0
+  },
+  "reset_overload": {
+   "n": 300,
+   "median_ms": 8.814179999717453,
+   "max_ms": 9.893415999613353,
+   "failed": 0
+  }
+ },
+ "hold_calls_over_0_15_s": 0,
+ "set_position": [
+  [
+   106.0,
+   98.25,
+   72.9
+  ],
+  [
+   50.0,
+   50.31,
+   283.2
+  ],
+  [
+   106.0,
+   98.53,
+   337.6
+  ]
+ ],
+ "state_messages": 3129,
+ "state_rate_hz": 49.55183754814815
+}
+The following exception was never retrieved: cannot use Destroyable because destruction was requested
+1F14 id 1 {'torque_enable': 1, 'goal_position': 313, 'present_position': 312, 'moving_speed': 1023, 'torque_limit': 601}
+1F14 id 2 {'torque_enable': 1, 'goal_position': 708, 'present_position': 705, 'moving_speed': 1023, 'torque_limit': 601}
+restored {"1": {"torque_enable": 0, "moving_speed": 0, "torque_limit": 1023, "present_position": 312}, "2": {"torque_enable": 0, "moving_speed": 0, "torque_limit": 1023, "present_position": 707}}
+restored {"1": {"torque_enable": 0, "moving_speed": 0, "torque_limit": 1023, "present_position": 306}, "2": {"torque_enable": 0, "moving_speed": 0, "torque_limit": 1023, "present_position": 701}}
+[gripper_node-1] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-1]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-2] /home/unitree/.local/lib/python3.10/site-packages/matplotlib/projections/__init__.py:63: UserWarning: Unable to import Axes3D. This may be due to multiple versions of Matplotlib being installed (e.g. as a system package and as a pip package). As a result, the 3D projection is not available.
+[gripper_node-2]   warnings.warn("Unable to import Axes3D. This may be due to multiple versions of "
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[gripper_node-1] [RxPacketError] Overload error!
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[ERROR] [gripper_node-1]: process has died [pid 12699, exit code 1, cmd '/home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control/lib/magpie_control/gripper_node --ros-args -r __node:=gripper_node -r __ns:=/left --params-file /tmp/launch_params_i_wkvma5'].
+[ERROR] [gripper_node-2]: process has died [pid 12701, exit code 1, cmd '/home/unitree/magpie_pr_test/ws_ccd7d26/install/magpie_control/lib/magpie_control/gripper_node --ros-args -r __node:=gripper_node -r __ns:=/right --params-file /tmp/launch_params_101wiwg_'].
+=== 12:52:40 phase13 hold ccd7d26 left 300 (v2_rd0_60s) done
